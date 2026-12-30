@@ -1,4 +1,4 @@
-// Chamber 1 comes from tools/long.js and chambers 2 and 3 are made by hand; the rest come from tools/generate.js, which overwrites this file.
+// Chamber 1 comes from tools/long.js and chambers 2 to 4 are made by hand; the rest come from tools/generate.js, which overwrites this file.
 // tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run. tip = shown before the start.
 // Run "node tools/check.js" after editing.
 var LEVELS = [
@@ -427,18 +427,131 @@ var LEVELS = [
     ]
   },
   {
-    "name": "Twice trodden",
-    "map": [
-      "E    ",
-      ". ...",
-      "..=*#",
-      ".#.  ",
-      ".... ",
-      "..*..",
-      " ... ",
-      ".*. #",
-      ".... ",
-      " S   "
+    "name": "Frozen Catacombs",
+    "theme": "catacombs",
+    "tip": "Ice carries you until something stops you. Skeletons climb out on a steady beat, so wait for them to sink.",
+    "chests": [
+      0,
+      1
+    ],
+    "parts": [
+      [
+        "#####.#####",
+        "#####o#####",
+        "#####i#####",
+        "#####o#####",
+        "#####S#####",
+        "###########"
+      ],
+      [
+        "###.......#",
+        "###i#####o#",
+        "###i#####o#",
+        "###i#####.#",
+        "###o#####o#",
+        "###i#####.#",
+        "###iii.iii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#o#######.#",
+        "#.#######o#",
+        "#r#######.#",
+        "#o#######R#",
+        "#.#######o#",
+        "#.........#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#####.#####",
+        "#iiiio#iii#",
+        "#iiiiii#i##",
+        "#iikiiiiii#",
+        "#ii#iiii#o#",
+        "#i#io.iiii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#.###o###o#",
+        "#o###r###.#",
+        "#c###i###R#",
+        "#.###i###o#",
+        "#r###o###i#",
+        "#iiii.iiii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#####.#####",
+        "##ii#iiiii#",
+        "#iiiiiiooi#",
+        "#ii#i#oiii#",
+        "#*iiiiiiii#",
+        "#oi##.#iii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#r###o###.#",
+        "#i###*###o#",
+        "#o###i###r#",
+        "#i###o###.#",
+        "#i###G###o#",
+        "#iiii.iiii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#o#######i#",
+        "#r#######o#",
+        "#.#######i#",
+        "#....R....#",
+        "###.###i###",
+        "###o###o###",
+        "###iiiii###",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#o###i###o#",
+        "#R###i###r#",
+        "#o###o###o#",
+        "#i###r###c#",
+        "#i###.###R#",
+        "#iiii.iiii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#####.#####",
+        "#iRoioiioi#",
+        "#iiiriii#i#",
+        "##oi#*iii##",
+        "#iiiii###i#",
+        "##iii.iiii#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#####E#####",
+        "#####.#####",
+        "###.....###",
+        "###o###i###",
+        "###R###o###",
+        "###o###r###",
+        "###i###o###",
+        "###iiiii###",
+        "#####.#####",
+        "#####.#####"
+      ]
     ]
   },
   {

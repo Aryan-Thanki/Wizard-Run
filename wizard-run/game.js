@@ -6,10 +6,11 @@ let save = { open: 0, pick: 0, gems: {}, wand: -1, outfit: 0, wands: [], outfits
 try { save = { ...save, ...JSON.parse(localStorage.getItem('wizard-run') || '{}') }; if (save.v !== 4) { if (save.v !== 3) save.gems = {}; Object.assign(save, { wand: -1, outfit: 0, wands: [], outfits: [0], stash: null, v: 4 }); } } catch (e) {}
 if (save.pick >= LEVELS.length) save.pick = 0;
 const store = () => { try { localStorage.setItem('wizard-run', JSON.stringify(save)); } catch (e) {} };
-const READY = 3;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
+const READY = 4;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
 const SCALE = .75;    // Size of the dungeon on screen. Lower is further away.
 const VIEW = { tilt: 34, turn: 24, lead: 3.6 }; // Camera: degrees above the floor, degrees round to the right, and how far past the wizard it looks.
 const PACE = 267;     // Milliseconds per tile while running.
+const SLIDE = PACE / 3; // The same on ice. The rules count three tiles of ice as one beat.
 const allGems = () => LEVELS.slice(0, READY).reduce((a, _, i) => a + (save.gems[i] || 0), 0);
 
 const WANDS = [
@@ -34,6 +35,7 @@ const OUTFITS = [
 const THEMES = {
   hall: { stone: 0x8fae7c, wall: 0x47604a, post: 0x47604a, abyss: 0x040a06, mist: [0x86b08c, 0x5f8a68, 0x436650], dust: 0xdcea86, dustGlow: .6, decor: 'green' },
   cellar: { stone: 0x9c8cb4, wall: 0x54456c, post: 0x54456c, abyss: 0x07040c, mist: [0x8d7cab, 0x67578a, 0x483a66], dust: 0xe4dcf0, dustGlow: .45, decor: 'webs' },
+  catacombs: { stone: 0x8996a8, ice: 0x7fd4f2, wall: 0x3f5672, post: 0x3f5672, abyss: 0x03070d, mist: [0x8fb4d6, 0x5f86ad, 0x3f5f85], dust: 0xf2faff, dustGlow: .8, decor: 'frost' },
 };
 const HOME = ['###E####', '#......#', '#......#', '#M.....#', '#......#', '#W.S..O#', '#......#', '#......#', '#......#', '########'];
 const SIGHT = 13, DIM = 6; // Rows in front of the wizard before it is pitch black, and how many of them the dark takes to close in.
@@ -50,10 +52,10 @@ const HINTS = [
   'Swipe to turn. Walls stop you, but turning back means a long fall.',
   'Pick a lane. Slimes keep hopping while you stand at a wall, so wait for a gap.',
   'Spiders drop when you line up with them. Wait at a wall, then run under as they climb.',
-  'Banded tiles hold for one crossing, then fall on the second.',
+  'You can\'t turn on ice. Look where you will stop before you swipe.',
   'Ice carries you onward until something stops you.',
   'The green plate raises the sunken bridge.',
-  '', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
+  'Banded tiles hold for one crossing, then fall on the second.', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
 
 /* ---------- sound ---------- */
 let ac, menu = false;
@@ -73,6 +75,7 @@ const SFX = {
   step: () => save.steps && tone(190, 110, .08, 'triangle', .12), fall: () => { if (save.steps) tone(95, 38, .4, 'sawtooth', .05, .1); buzz(12); }, crack: () => tone(320, 120, .1),
   coin: () => chord([1175, 1568], .04), splat: () => { tone(260, 60, .3, 'sawtooth', .08); buzz(60); }, gem: () => chord([880, 1318], .06), key: () => chord([660, 880, 990], .06), gate: () => tone(140, 60, .3, 'square', .08),
   plate: () => tone(70, 160, .5, 'sawtooth', .07), warp: () => tone(300, 1400, .3, 'sine', .1), slide: () => tone(900, 700, .1, 'sine', .04),
+  rattle: () => [0, .05, .11].forEach((w, n) => tone(620 - n * 90, 300, .05, 'square', .022, w)),
   web: () => tone(240, 150, .25, 'sine', .1), hiss: () => tone(1500, 500, .18, 'sawtooth', .03), thud: () => tone(130, 60, .16, 'triangle', .12), burn: () => { tone(180, 700, .35, 'sawtooth', .06); tone(90, 40, .5, 'sawtooth', .06, .05); }, crumble: () => tone(150, 70, .3, 'sawtooth', .035),
   blink: () => tone(500, 1600, .2, 'sine', .1), conjure: () => chord([330, 494, 659]), exit: () => chord([523, 659, 784, 1046], .1),
   lose: () => { tone(520, 40, 1.7, 'triangle', .11); buzz([40, 40, 90]); }, no: () => tone(120, 100, .07), rewind: () => tone(900, 220, .4, 'triangle', .1),
@@ -160,7 +163,7 @@ const SLAB = .3;
 const mat = (o) => new T.MeshLambertMaterial(o), lin = c => new T.Color(c).convertSRGBToLinear(), col = (c, glow) => mat(glow ? { color: lin(c), emissive: lin(c), emissiveIntensity: glow } : { color: lin(c) });
 const M = { stone: col(0xa4a7ac), tough: col(0x8b8f96), ice: col(0xb5d3de), wall: mat({ color: lin(0x4e5055), vertexColors: true }), post: col(0x4e5055), gate: col(0x6f4e31),
   gem: col(0xe8203f, .3), key: col(0xffc83d, .3), plate: col(0x48c774, .4), warp: col(0x57d9ff, .7), portal: col(0xd9c58a, .7), shut: col(0x2a2b2e), iron: col(0x39423f), flame: col(0xd98a45, .7),
-  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), crackGap: col(0x2a2136), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
+  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), crackGap: col(0x2a2136), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
 const unit = new T.BoxGeometry(1, 1, 1);
 // A wall is three stacked floor slabs around a dark core, merged into one shape so a long maze stays quick to draw.
 const wallGeo = new T.BufferGeometry();
@@ -180,6 +183,7 @@ const merge = list => {
   g.setIndex(idx); return g;
 };
 const LEAF = 0x5f9a3f, LIGHT = 0x86bf4d, DEEP = 0x3b7036;
+const SNOW = 0xeef6fb, ICE = 0xa6e0f5, TOMB = 0x6d7f95;
 const WEB = 0xd9d1e6, BONE = 0xe6dfcf, WOOD = 0x7a5535, HOOP = 0x3a3448;
 const DECOR = { green: {
   wall: [ // Tops of the walls are .6 above the floor.
@@ -204,6 +208,18 @@ const DECOR = { green: {
     [[.3, .02, .03, -.32, .01, -.44, WEB], [.03, .02, .3, -.44, .01, -.32, WEB], [.18, .02, .03, -.36, .01, -.34, WEB], [.03, .02, .18, -.34, .01, -.36, WEB]],
     [[.22, .04, .05, .32, .02, .36, BONE], [.06, .05, .12, .43, .025, .36, BONE], [.06, .05, .12, .21, .025, .36, BONE]],
     [[.1, .06, .1, .38, .03, -.36, HOOP], [.07, .04, .07, .26, .02, -.4, HOOP]],
+  ].map(merge),
+}, frost: { // For the catacombs: snow, icicles, headstones, skulls and cold blue candles.
+  wall: [
+    [[.95, .07, .95, 0, .63, 0, SNOW], [.5, .06, .4, -.12, .69, -.1, SNOW], [.09, .3, .06, -.32, .45, .49, ICE], [.07, .18, .06, -.16, .51, .49, ICE], [.09, .38, .06, .08, .41, .49, ICE], [.07, .22, .06, .3, .49, .49, ICE]],
+    [[.95, .05, .95, 0, .62, 0, SNOW], [.5, .5, .14, 0, .88, -.05, TOMB], [.36, .1, .14, 0, 1.17, -.05, TOMB], [.38, .05, .16, 0, 1.24, -.05, SNOW], [.06, .26, .02, 0, .92, .03, 0x33455c], [.2, .06, .02, 0, .97, .03, 0x33455c]],
+    [[.3, .22, .28, -.08, .72, .08, BONE], [.2, .08, .2, -.08, .63, .12, BONE], [.07, .08, .02, -.14, .72, .225, 0x101826], [.07, .08, .02, -.02, .72, .225, 0x101826], [.3, .05, .07, .22, .625, .2, BONE], [.6, .04, .5, .1, .61, -.2, SNOW]],
+    [[.12, .26, .12, -.16, .73, .1, 0xdfe9f2], [.05, .1, .05, -.16, .91, .1, 0x6fe6ff], [.11, .15, .11, .1, .675, .2, 0xdfe9f2], [.05, .09, .05, .1, .795, .2, 0x6fe6ff], [.08, .28, .06, .3, .46, .49, ICE], [.06, .16, .06, .18, .52, .49, ICE], [.7, .04, .5, 0, .61, -.2, SNOW]],
+  ].map(merge),
+  floor: [
+    [[.34, .05, .16, -.28, .025, -.38, SNOW], [.16, .05, .32, -.38, .025, -.28, SNOW], [.14, .09, .12, -.38, .045, -.38, SNOW]],
+    [[.24, .04, .05, .3, .02, .36, BONE], [.06, .05, .12, .42, .025, .36, BONE], [.06, .05, .12, .18, .025, .36, BONE]],
+    [[.4, .04, .18, .24, .02, -.37, SNOW], [.2, .04, .1, -.3, .02, .4, SNOW]],
   ].map(merge),
 } };
 function box(parent, m, w, h, d, x = 0, y = 0, z = 0, shade = true) {
@@ -235,7 +251,7 @@ const hood = new T.Group(), hat = new T.Group(), tops = { sprout: new T.Group(),
 const orb = body.getObjectByName('orb'), staff = body.getObjectByName('staff');
 
 /* ---------- board ---------- */
-let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
+let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
 scene.add(board);
 const X = i => i % S.w - (S.w - 1) / 2, Z = i => Math.floor(i / S.w) - (S.h - 1);
 const anims = [], bits = [];
@@ -285,6 +301,25 @@ function spiderMesh(i, m) {
   if (m.key) { const k = itemMesh('k', i); k.position.set(0, -.02, .1); k.scale.setScalar(.8); k.name = 'key'; b.add(k); }
   return g;
 }
+// A grave: a dark pit with a small headstone, and the skeleton that climbs out of it. It is part of its tile, so it falls with it.
+const SUNK = [-1.25, -.62, 0]; // How far down the skeleton is when buried, with its hands out, and standing.
+function graveMesh(m) {
+  const g = new T.Group(), b = new T.Group(), q = WR.stage(S, m); b.position.y = SUNK[q]; b.visible = q > 0; g.userData.b = b;
+  box(g, M.grave, .62, .012, .66, 0, .008, .02, false); for (const x of [-.34, .34]) box(g, M.post, .07, .07, .74, x, .035, .02); box(g, M.post, .75, .07, .07, 0, .035, .38);
+  box(g, M.post, .5, .3, .1, 0, .15, -.38); box(g, M.post, .34, .09, .1, 0, .34, -.38); box(g, M.glint, .36, .04, .12, 0, .4, -.38, false);
+  box(b, M.bone, .36, .3, .32, 0, .86); box(b, M.bone, .24, .1, .24, 0, .68, .03); for (const x of [-.09, .09]) { box(b, M.grave, .11, .12, .02, x, .87, .165, false); box(b, M.soul, .05, .05, .02, x, .87, .178, false); }
+  box(b, M.bone, .08, .5, .08, 0, .42); for (const y of [.38, .48, .58]) box(b, M.bone, .38, .05, .22, 0, y); box(b, M.bone, .28, .08, .16, 0, .24);
+  for (const x of [-1, 1]) { box(b, M.bone, .08, .26, .08, x * .09, .1); box(b, M.bone, .07, .4, .07, x * .27, .74, .1); box(b, M.bone, .13, .09, .1, x * .27, .97, .1); } // Arms held up, so the hands come out first.
+  g.add(b); return g;
+}
+// Skeletons climb and sink on the beat. Those near him rattle as a warning.
+function haunt(e) {
+  graves.forEach((g, n) => {
+    if (!g || !g.parent) return; const b = g.userData.b, y = b.position.y, to = SUNK[e.c[n]]; if (y === to) return;
+    const near = Math.abs(S.graves[n].i % S.w - S.pos % S.w) + Math.abs(row(S.graves[n].i) - row(S.pos)) < 7; if (near && to === SUNK[1]) SFX.rattle();
+    b.visible = true; tween(PACE * .75, k => { b.position.y = y + (to - y) * out(k); b.rotation.y = Math.sin(k * 18) * .14 * (1 - k); b.visible = k < 1 || to > SUNK[0]; }, 0, true);
+  });
+}
 // A cobweb strung across a lane.
 function webMesh() {
   const g = new T.Group(); g.name = 'web';
@@ -311,7 +346,8 @@ function tileMesh(c, i) {
     const s = new T.Group(); s.position.y = .85; s.userData.spin = .9; g.add(s); for (const [q, x, y, z] of [[.17, .2, 0, .06], [.13, -.16, .16, .14], [.15, -.08, -.14, -.2], [.1, .1, .3, -.1]]) box(s, M.cracked, q, q * .7, q, x, y, z, false).rotation.set(x * 4, 0, y * 3); // Chips in the air, so a wall in front can't hide it.
     return g; }
   const base = box(g, M[kind], .95, SLAB, .95, 0, -SLAB / 2); base.name = 'base'; if (c === 'w') g.add(webMesh());
-  if (c === '.') grow(g, i, 'floor', 40);
+  if (c === 'i') for (const [w, x, z] of [[.4, -.12, -.16], [.22, .16, -.02], [.3, .12, .26]]) box(g, M.glint, w, .012, .05, x, .004, z, false).rotation.y = .7; // Scratches that catch the light.
+  if (c === '.' && !S.graves.some(m => m.i === i)) grow(g, i, 'floor', 40);
   if (c === 'b') { g.position.y = -1.5; }
   if (c === 'G') { const d = box(g, M.gate, .92, .95, .24, 0, .47); d.name = 'gate'; }
   if (c === 'p') { box(g, M.iron, .66, .05, .66, 0, .02); box(g, M.plate, .5, .1, .5, 0, .06).name = 'plate'; }
@@ -346,10 +382,11 @@ function addRow(y) {
     if (S.it[i]) board.add(items[i] = itemMesh(S.it[i], i));
     S.spiders.forEach((m, n) => { if (m.i === i && !m.gone) board.add(spiders[n] = spiderMesh(i, m)); });
     S.mobs.forEach((m, n) => { if (m.i === i && !m.gone) board.add(slimes[n] = slimeMesh(i)); });
+    S.graves.forEach((m, n) => { if (m.i === i && !m.gone && tiles[i]) tiles[i].add(graves[n] = graveMesh(m)); });
   }
 }
 function build(keep) { // keep: a rewind, so rows already seen stay.
-  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = [];
+  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = [];
   const at = row(S.pos) - AHEAD; end = S.h; top = S.safe ? 0 : Math.max(0, keep ? Math.min(top, at) : at);
   for (let y = end - 1; y >= top; y--) addRow(y);
 }
@@ -372,10 +409,10 @@ const mist = [], DUST = 60, dust = new T.Points(new T.BufferGeometry(), new T.Po
   const p = []; for (let i = 0; i < DUST; i++) p.push(r() * 40, -1.5 - r() * 30, r() * 40); dust.userData.home = p; dust.geometry.setAttribute('position', new T.Float32BufferAttribute(p.slice(), 3)); dust.frustumCulled = false; scene.add(dust);
 }
 // Dresses the dungeon in a level's theme.
-const PLAIN = { stone: 0xa4a7ac, wall: 0x4e5055, post: 0x4e5055, abyss: ABYSS, mist: [0x8d99ab, 0x6c7688, 0x4f586a], dust: 0x9aa0ab, dustGlow: .3 };
+const PLAIN = { stone: 0xa4a7ac, ice: 0xb5d3de, wall: 0x4e5055, post: 0x4e5055, abyss: ABYSS, mist: [0x8d99ab, 0x6c7688, 0x4f586a], dust: 0x9aa0ab, dustGlow: .3 };
 function paint(name) {
   theme = { ...PLAIN, ...THEMES[name] };
-  for (const k of ['stone', 'wall', 'post']) M[k].color.copy(lin(theme[k]));
+  for (const k of ['stone', 'ice', 'wall', 'post']) M[k].color.copy(lin(theme[k]));
   scene.background.set(theme.abyss); scene.fog.color.set(theme.abyss);
   mist.forEach((m, n) => m.material.color.copy(lin(theme.mist[n]))); dust.material.color.set(theme.dust); dust.material.opacity = theme.dustGlow;
 }
@@ -427,7 +464,7 @@ function take(x, z) {
 }
 // Slimes hop at the same moment as the wizard moves.
 function ooze(e) {
-  const ms = { slide: 95, blink: 240 }[e.how] || PACE;
+  const ms = { blink: 240 }[e.how] || PACE;
   slimes.forEach((g, n) => {
     if (!g || !g.parent) return; const b = g.userData.b, x = g.position.x, tx = X(e.to[n]), go = tx !== x;
     tween(ms, k => { g.position.x = x + (tx - x) * k; const a = Math.sin(k * Math.PI); b.position.y = go ? a * .26 : 0; b.scale.set(1 - a * .1, go ? 1 + a * .18 : 1 - a * .12, 1 - a * .1); }, 0, true);
@@ -450,6 +487,7 @@ async function play(ev) {
   for (const e of ev) {
     if (e.k === 'mobs') { ooze(e); continue; }
     if (e.k === 'spiders') { dangle(e); continue; }
+    if (e.k === 'graves') { haunt(e); continue; }
     const x = X(e.i), z = Z(e.i);
     if (e.k === 'lay') { // The spider leaves its key on the floor.
       spiders.forEach(g => { const k = g && g.position.x === x && g.position.z === z && g.getObjectByName('key'); if (k) k.parent.remove(k); });
@@ -457,14 +495,14 @@ async function play(ev) {
     }
     if (e.k === 'web') { SFX.web(); say('Stuck in a web!'); }
     if (e.k === 'hold') { const me = run; await tween(PACE, k => { body.rotation.z = Math.sin(k * Math.PI * 4) * .13; body.scale.y = 1 - Math.sin(k * Math.PI) * .06; }, 0, true); if (me !== run) return; body.rotation.z = 0; if (!e.left) { unweb(e.i, M.web); say(''); } }
-    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.spiders.forEach(unhook); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
+    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.spiders.forEach(unhook); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
     if (e.k === 'step' || e.k === 'slide' || e.k === 'blink') spring(e.i);
     if (e.k === 'chest') take(x, z);
     if (e.k === 'fall') { drop(e.i); SFX.fall(); }
     if (e.k === 'float') burst(x, .1, z, M.warp, 4, 1);
     if (e.k === 'crack') { SFX.crack(); burst(x, .1, z, M.key, 6); board.remove(tiles[e.i]); board.add(tiles[e.i] = tileMesh('.', e.i)); }
     if (e.k === 'step') { await hop(e.i, S.safe ? 140 : PACE, .12); SFX.step(); if (!S.safe) count(); }
-    if (e.k === 'slide') { SFX.slide(); await hop(e.i, 95, 0); count(); }
+    if (e.k === 'slide') { SFX.slide(); await hop(e.i, SLIDE, 0); count(); }
     if (e.k === 'blink') { SFX.blink(); burst(wiz.position.x, .5, wiz.position.z, M.portal, 12); await hop(e.i, 240, .9); count(); burst(x, .4, z, M.portal, 12); }
     if (e.k === 'coin') pay();
     if (e.k === 'gem' || e.k === 'key' || e.k === 'coin') { SFX[e.k](); const m = items[e.i]; items[e.i] = null; if (m) tween(260, k => { m.position.y = .42 + k * 1.3; m.scale.setScalar(1 - k * .9); }).then(() => board.remove(m)); burst(x, .5, z, M[e.k], 9); }
@@ -571,8 +609,8 @@ let picking = false; const vistas = {};
 // The doorway of a level in its own colours. Levels that look alike share one picture.
 function vista(l, n) {
   const shut = n >= READY, id = `${l.theme} ${shut}`; if (vistas[id]) return vistas[id];
-  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); paint(l.theme); lush = true;
-  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); });
+  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); paint(l.theme); lush = true;
+  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); });
   g.children.forEach(m => m.position.z += 1.2); const pic = photo(g, 2.5, .55, 640, theme.abyss); S = was; lush = false; return vistas[id] = pic;
 }
 const css = (c, k = 1) => '#' + new T.Color(c).multiplyScalar(k).getHexString();
@@ -594,7 +632,15 @@ function cobweb(size, hang) {
   const s = `<path d="${line}" fill="none" stroke="${css(WEB)}" stroke-width="2" opacity=".85" shape-rendering="auto"/>`, y = hang, D = '#2b2036';
   return svg(324, 460, rect(0, 6, 324, 3, css(WEB)) + s + (hang ? rect(10, 8, 2, y, css(WEB)) + [0, 5, 10].map(q => rect(0, y + 6 + q, 22, 2, D)).join('') + rect(4, y, 14, 18, D) + rect(6, y + 2, 10, 9, '#e0662f') + rect(6, y + 14, 3, 3, '#ff4338') + rect(13, y + 14, 3, 3, '#ff4338') : ''));
 }
-const GROWTHS = { green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
+// Snow lying along the top of the frame, with icicles under it.
+function frost(long) {
+  const [N, I, D] = [SNOW, ICE, 0x5fb4d6].map(c => css(c)); let s = '';
+  for (const [x, len] of long) for (let y = 12, n = 0; y < len; y += 8, n++) { const w = Math.max(3, Math.round(12 * (1 - n * 8 / len))); s += rect(x + Math.floor((12 - w) / 2), y, w, 8, I) + rect(x + Math.floor((12 - w) / 2) + w - 2, y, 2, 8, D); }
+  for (let x = 0, n = 0; x < 324; x += 12, n++) { const h = [12, 16, 10, 18, 13, 9][n % 6]; s += rect(x, 2, 12, h, N) + rect(x, h, 12, 3, I); }
+  return svg(324, 460, s);
+}
+const DRIFT = () => svg(180, 26, [[0, 60, 7], [0, 42, 13], [0, 24, 19], [96, 44, 5], [106, 22, 9]].map(([x, w, h]) => rect(x, 26 - h, w, h, css(SNOW))).join(''));
+const GROWTHS = { frost: `<i>${frost([[4, 120], [18, 74], [44, 30], [70, 36], [108, 32]])}</i><i>${frost([[6, 84], [18, 112], [52, 34], [92, 30]])}</i><i>${DRIFT()}</i><i>${DRIFT()}</i>`, green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
 function openLevels() { picking = true; want = null; say(''); $('levels').hidden = false; document.body.classList.add('shop'); showLevel(); }
 function showLevel() {
   const n = save.pick, l = LEVELS[n], th = { ...PLAIN, ...THEMES[l.theme] }, shut = n >= READY, best = save.gems[n], b = $('levels');
@@ -658,7 +704,7 @@ function wandHelps() {
 }
 async function fall(me, dir, hit) {
   const by = hit && (S.by || 'slime');
-  over = true; hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, by === 'spider' ? M.spiderBack : M.slime, 16, 3); }
+  over = true; hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone }[by] || M.slime, 16, 3); }
   if (dir) { // He runs off the edge himself, and the tile he left goes too.
     const d = WR.DIRS[dir], x = wiz.position.x, z = wiz.position.z;
     await tween(PACE * .8, k => wiz.position.set(x + d[0] * k, Math.sin(k * Math.PI) * .12, z + d[1] * k), 0, true); if (me !== run) return;
@@ -673,7 +719,7 @@ async function fall(me, dir, hit) {
     anims.push(a);
   }); if (me !== run) return;
   wiz.visible = false;
-  panel('Game over', null, `${hit ? { slime: 'A slime knocked you down. ', spider: 'A spider dropped on you. ', gap: 'The cracked floor gave way. ' }[by] : dir ? 'There is no going back. ' : ''}${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1));
+  panel('Game over', null, `${hit ? { slime: 'A slime knocked you down. ', spider: 'A spider dropped on you. ', skeleton: 'A skeleton grabbed you. ', gap: 'The cracked floor gave way. ' }[by] : dir ? 'There is no going back. ' : ''}${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1));
 }
 function win() {
   over = true; wiz.visible = false;
@@ -787,7 +833,7 @@ function frame(now) {
 }
 // Keeps a run going when a new version of the page is published.
 function snap() { try { window.claude?.hot?.snapshot(() => ({ lvl, S })); } catch (e) {} }
-const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], ...d.S } : null); requestAnimationFrame(frame); };
+const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], beat: 0, ...d.S } : null); requestAnimationFrame(frame); };
 photos(); hide();
 window.WizardRun = { caveLoop, get cave() { return caveGain && { on: ac.state, level: caveGain.gain.value }; }, load, VIEW, swipeDir, get chest() { return chest; }, steer, useWand, rend, scene, cam, get state() { return { lvl, S, mode, over, save }; } };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);

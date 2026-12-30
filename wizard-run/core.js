@@ -7,6 +7,7 @@
 //   m n slime (hops right / left along its row, one tile per beat, and turns at walls and gaps)
 //   w cobweb (holds him for three beats)   x cracked floor (a trap: drops the moment he steps on it, unless the feather wand holds it)
 //   s spider on a thread (drops when he lines up with it, then climbs back)   K the same, carrying a key
+//   r R grave (a skeleton climbs out and sinks back on a steady beat; R is half a round behind r)
 //   o coin   c spot where a found chest can turn up (levels made of parts)
 //   * gem   k key   C found chest (put in by the game)   S start   E exit portal
 (function (root) {
@@ -16,21 +17,26 @@
   const REACH = 4, SPIN = 9;   // How far a spider sees along a lane, and its beats from noticing him until it is ready again.
   const down = c => c <= SPIN - 2 && c >= SPIN - 4; // When a spider is on the floor: two beats after noticing him, for three beats.
 
+  const ROUND = 8;             // Beats in a skeleton's round: four in its grave, one with its hands out as a warning, three standing.
+  const slid = 3;              // Tiles he slides over ice in the time of one beat.
+  const stage = (s, m) => { const c = (s.beat + m.o) % ROUND; return c < 4 ? 0 : c === 4 ? 1 : 2; }; // 0 buried, 1 hands out (harmless), 2 standing.
+
   // need: tiles the wizard must stand on (the start counts) before the exit opens.
   function parse(rows, safe, need = 0) {
     const w = Math.max(...rows.map(r => r.length)), h = rows.length;
-    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [] };
+    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], beat: 0 };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = rows[y][x] || ' ', i = y * w + x;
       s.it[i] = '*kCo'.includes(c) ? c : '';
-      s.t[i] = 'S*kComnsK'.includes(c) ? '.' : c;
+      s.t[i] = 'S*kComnsKrR'.includes(c) ? '.' : c;
       if (c === 'm' || c === 'n') s.mobs.push({ i, d: c === 'm' ? 1 : -1 });
       if (c === 's' || c === 'K') s.spiders.push({ i, c: 0, key: c === 'K' });
+      if (c === 'r' || c === 'R') s.graves.push({ i, o: c === 'R' ? ROUND / 2 : 0 });
       if (c === 'S') s.pos = i;
     }
     return s;
   }
-  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })) });
+  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })), graves: s.graves.map(m => ({ ...m })) });
 
   // The rows of a level. One made of parts (bottom part first) has each part mirrored or not, as rnd decides, so no two runs are alike.
   // Parts join on the middle column only, so each can be checked on its own. Also returns the chest spots, lowest first.
@@ -57,9 +63,20 @@
     else { s.t[i] = ' '; ev.push({ k: 'fall', i }); }
   }
   // True while time matters even when he stands still.
-  const live = s => s.mobs.length > 0 || s.spiders.length > 0;
+  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.graves.length > 0;
   // One beat for everything that moves by itself.
-  function beat(s, a, b, ev, how) { slimes(s, a, b, ev, how); spiders(s, b, ev); }
+  function beat(s, a, b, ev, how) { s.beat++; slimes(s, a, b, ev, how); spiders(s, b, ev); graves(s, b, ev); }
+  // A skeleton keeps time whatever he does, and is gone once the floor over its grave has fallen.
+  function graves(s, b, ev) {
+    if (!s.graves.length) return;
+    for (const m of s.graves) { if (s.t[m.i] === ' ') m.gone = true; if (!m.gone && m.i === b && stage(s, m) === 2) { s.dead = true; s.by = 'skeleton'; } }
+    ev.push({ k: 'graves', i: b, c: s.graves.map(m => stage(s, m)) });
+  }
+  // Sliding is quicker than a beat, so between beats he can only run into what is already there.
+  function bump(s, b) {
+    const hit = (list, by, on) => { if (!s.dead && list.some(m => !m.gone && m.i === b && on(m))) { s.dead = true; s.by = by; } };
+    hit(s.mobs, 'slime', () => true); hit(s.spiders, 'spider', m => down(m.c)); hit(s.graves, 'skeleton', m => stage(s, m) === 2);
+  }
   // In line with him along a lane, with no wall or gate in between.
   function sees(s, i, b) {
     const w = s.w, dx = b % w - i % w, dy = Math.floor(b / w) - Math.floor(i / w), n = Math.abs(dx + dy);
@@ -95,9 +112,9 @@
   }
   // Travel from the current tile to n, then resolve whatever is there.
   function go(s, n, d, ev, how) {
-    for (;;) {
+    for (let k = 0; ; k++) { // k: tiles slid so far.
       leave(s, s.pos, ev);
-      beat(s, s.pos, n, ev, how);
+      if (how !== 'slide' || k % slid === 1) beat(s, s.pos, n, ev, how); else bump(s, n);
       s.pos = n; if (s.t[n] !== 'E') s.crossed++; ev.push({ k: how, i: n });
       if (s.dead) { ev.push({ k: 'hit', i: n }); return; }
       if (s.t[n] === 'x' && !s.feather) { s.t[n] = ' '; s.dead = true; s.by = 'gap'; ev.push({ k: 'hit', i: n }); return; }
@@ -155,18 +172,19 @@
     s.t[n] = '.';
     return { s, ev: [{ k: 'conjure', i: n }] };
   }
-  // Fire: burns every cobweb, slime and spider up to four tiles ahead, as far as the first wall or gate.
+  // Fire: burns every cobweb, slime, spider and skeleton up to four tiles ahead, as far as the first wall or gate.
   function burn(s0, dir) {
-    const s = clone(s0), ev = [], e = { k: 'burn', i: s.pos, path: [], webs: [], slimes: [], spiders: [] };
+    const s = clone(s0), ev = [], e = { k: 'burn', i: s.pos, path: [], webs: [], slimes: [], spiders: [], graves: [] };
     for (let n = 1; n <= 4; n++) {
       const i = at(s, s.pos, DIRS[dir], n); if (i < 0 || '#G'.includes(s.t[i])) break;
       e.path.push(i); if (s.t[i] === 'w') { s.t[i] = '.'; e.webs.push(i); }
       s.mobs.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.slimes.push(k); } });
       s.spiders.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.spiders.push(k); lay(s, m, ev); } });
+      s.graves.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.graves.push(k); } });
     }
-    return e.webs.length + e.slimes.length + e.spiders.length ? { s, ev: [e, ...ev] } : null;
+    return e.webs.length + e.slimes.length + e.spiders.length + e.graves.length ? { s, ev: [e, ...ev] } : null;
   }
   const moves = s => Object.keys(DIRS).filter(d => canEnter(s, at(s, s.pos, DIRS[d])));
 
-  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, REACH, SPIN };
+  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, stage, REACH, SPIN, ROUND };
 })(typeof module === 'object' ? module.exports : window);
