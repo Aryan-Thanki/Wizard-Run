@@ -1,4 +1,5 @@
 // Claude Code "Stop" hook: when Claude finishes a turn, commits whatever changed in this repo and pushes it.
+// The commit message is what Claude wrote in .commit-message.txt. If that is missing, Claude is asked for it once, and after that the message lists the files.
 // Turned on in .claude/settings.local.json. It never force-pushes, and stops if a change looks like a secret.
 const { spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const root = path.resolve(__dirname, '..', '..');
@@ -32,6 +33,18 @@ function review() {
   } finally { fs.rmSync(copy, { force: true }); }
 }
 
+// What Claude says was changed. Empty if there is nothing usable.
+const NOTE = path.join(root, '.commit-message.txt');
+function note() {
+  try { const t = fs.readFileSync(NOTE, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim(); return SECRET_TEXT.test(t) ? '' : t; } catch (e) { return ''; }
+}
+// True when Claude is already carrying on because of this hook, so it is never asked twice.
+function asked() {
+  if (process.stdin.isTTY) return true;
+  try { return !!JSON.parse(fs.readFileSync(0, 'utf8')).stop_hook_active; } catch (e) { return true; }
+}
+const ASK = 'Uncommitted changes are about to be committed and pushed. Write .commit-message.txt in the top folder of the repository: one plain line of at most 72 characters saying what was changed for someone using the project, not which files, for example "Fix cracked tiles falling before they are stepped on". Look at git diff if you did not make the changes yourself. Do not commit. Then finish with one short sentence.';
+
 function message(files) {
   const verbs = { A: 'Add', D: 'Remove' }, kinds = new Set(files.map(f => f.kind)), verb = kinds.size === 1 && verbs[files[0].kind] || 'Update';
   const names = files.map(f => path.posix.basename(f.name)), list = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more files` : names.join(', ').replace(/, ([^,]*)$/, ' and $1');
@@ -43,14 +56,18 @@ function main() {
   if (!branch) return; // Not on a branch, for example in the middle of a rebase.
   if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].some(f => fs.existsSync(path.resolve(root, git(['rev-parse', '--git-path', f]).trim())))) return;
 
+  const again = asked();
   let subject = '';
   if (git(['status', '--porcelain']).trim()) {
     const { files, risky } = review();
     if (risky.length) return say(`Nothing was committed or pushed: possible secret in ${risky.join(', ')}. Remove it, or add the file to .gitignore.`);
     if (files.length) {
-      const text = message(files);
+      const told = note();
+      if (!told && !again) return console.log(JSON.stringify({ decision: 'block', reason: ASK }));
+      const text = told ? `${told}\n` : message(files);
       git(['add', '-A']);
       git(['commit', '-q', '-m', text]);
+      fs.rmSync(NOTE, { force: true });
       subject = text.split('\n')[0];
     }
   }

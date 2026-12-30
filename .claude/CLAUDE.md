@@ -1,0 +1,1 @@
+When a turn changes files in this repository, write `.commit-message.txt` in its top folder before the final reply: one plain line of at most 72 characters saying what changed for someone using the project, not which files, for example "Fix cracked tiles falling before they are stepped on". A hook uses it as the commit message, pushes, and deletes it.
