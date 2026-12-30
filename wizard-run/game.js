@@ -33,7 +33,7 @@ const OUTFITS = [
 const THEMES = {
   hall: { stone: 0x8fae7c, wall: 0x47604a, post: 0x47604a, abyss: 0x040a06, mist: [0x86b08c, 0x5f8a68, 0x436650], dust: 0xdcea86, dustGlow: .6, decor: true },
 };
-const HOME = ['####E###', '#......#', '#......#', '#......#', '#......#', '#W.MS.O#', '#......#', '#......#', '#......#', '########'];
+const HOME = ['###E####', '#......#', '#......#', '#M.....#', '#......#', '#W.S..O#', '#......#', '#......#', '#......#', '########'];
 const SIGHT = 13, DIM = 6; // Rows in front of the wizard before it is pitch black, and how many of them the dark takes to close in.
 const AHEAD = SIGHT + 3;   // Rows are put in place this far ahead, where it is too dark to see them arrive.
 // One chamber, picked at random, holds a chest with a wand or outfit he doesn't have yet. Opening it hides the next one.
@@ -259,7 +259,7 @@ function slimeMesh(i) {
 }
 // The shop: a counter with a striped awning and a coin turning above it.
 function stallMesh(g) {
-  box(g, M.gate, .86, .42, .5, 0, .21); box(g, M.post, .94, .06, .6, 0, .45);
+  box(g, M.gate, .86, .42, .5, 0, .21); box(g, M.post, .94, .06, .6, 0, .45); box(g, M.coin, .2, .2, .04, 0, .23, .26);
   for (const x of [-.4, .4]) for (const z of [-.22, .22]) box(g, M.gate, .07, .7, .07, x, .8, z);
   for (let n = 0; n < 5; n++) box(g, n % 2 ? M.awning : M.gem, .2, .08, .74, -.4 + n * .2, 1.16, 0);
   const s = new T.Group(); s.position.y = 1.55; s.userData.spin = 1.4; box(s, M.coin, .26, .34, .07); box(s, M.coin, .34, .2, .07); box(s, M.gate, .07, .16, .09); g.add(s);
@@ -281,7 +281,7 @@ function tileMesh(c, i) {
     const p = box(g, S.crossed >= S.need ? M.portal : M.shut, .64, 1.4, .06, 0, .74, -.26, false); p.name = 'door';
     const bars = new T.Group(); bars.name = 'bars'; bars.visible = S.crossed < S.need; for (const x of [-.22, 0, .22]) box(bars, M.iron, .07, 1.4, .07, x, .74, -.14); box(bars, M.iron, .64, .07, .08, 0, .95, -.14); g.add(bars);
   }
-  if (c === 'M') stallMesh(g);
+  if (c === 'M') { g.rotation.y = Math.PI / 2; stallMesh(g); } // Against the left wall, facing into the room like the wand chest.
   if (c === 'W' || c === 'O') {
     g.rotation.y = c === 'W' ? Math.PI / 2 : -Math.PI / 2; chestMesh(g);
     const sign = c === 'W' ? wandMesh(save.wand) : new T.Group(); sign.name = 'sign'; sign.position.y = 1.15; sign.userData.spin = 1; sign.scale.setScalar(.8);
@@ -432,7 +432,7 @@ async function load(n, state) {
   if (!state && save.stash && save.stash.lvl === n) { const at = save.stash.at, [x, y] = Array.isArray(at) ? at : L.chests[at]; S.it[y * S.w + x] = 'C'; }
   S.goal = n < 0 ? 0 : LEVELS[n].parts ? S.h - 2 : LEVELS[n].tiles || S.need; paint(n < 0 ? '' : LEVELS[n].theme);
   place(); build(); dress(); hud(); ambience(); fresh = true;
-  say(n < 0 ? 'Swipe left for the shop, right for outfits, up to leave. Tap the wand chest to open it.' : '');
+  say(n < 0 ? 'Swipe left for wands, right for outfits, up to leave. Tap the shop to open it.' : '');
   body.position.y = 6; cv.style.opacity = 0; tween(650, k => cv.style.opacity = inOut(k), 60, true); // The whole place comes up out of the dark at once.
   await tween(320, k => body.position.y = 6 * (1 - k * k), 450); if (me !== run) return;
   body.position.y = 0; burst(wiz.position.x, .05, wiz.position.z, M.stone, 8); SFX.step();
