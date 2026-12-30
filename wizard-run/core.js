@@ -5,7 +5,7 @@
 //   p plate (raises every b)   b sunken bridge      a warp pad (pair)
 //   W wand chest   O outfit chest   M shop stall (home base only)
 //   m n slime (hops right / left along its row, one tile per beat, and turns at walls and gaps)
-//   w cobweb (holds him for three beats)   x cracked floor (gives way under him if he stops on it)
+//   w cobweb (holds him for three beats)   x cracked floor (a trap: drops the moment he steps on it, unless the feather wand holds it)
 //   s spider on a thread (drops when he lines up with it, then climbs back)   K the same, carrying a key
 //   o coin   c spot where a found chest can turn up (levels made of parts)
 //   * gem   k key   C found chest (put in by the game)   S start   E exit portal
@@ -13,26 +13,24 @@
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
   const HOLD = 3;              // Beats a cobweb holds him.
-  const LASTS = 2;             // Beats that cracked floor holds once he has stepped on it.
   const REACH = 4, SPIN = 9;   // How far a spider sees along a lane, and its beats from noticing him until it is ready again.
   const down = c => c <= SPIN - 2 && c >= SPIN - 4; // When a spider is on the floor: two beats after noticing him, for three beats.
 
   // need: tiles the wizard must stand on (the start counts) before the exit opens.
   function parse(rows, safe, need = 0) {
     const w = Math.max(...rows.map(r => r.length)), h = rows.length;
-    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], xs: [], cr: [] };
+    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [] };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = rows[y][x] || ' ', i = y * w + x;
       s.it[i] = '*kCo'.includes(c) ? c : '';
       s.t[i] = 'S*kComnsK'.includes(c) ? '.' : c;
       if (c === 'm' || c === 'n') s.mobs.push({ i, d: c === 'm' ? 1 : -1 });
       if (c === 's' || c === 'K') s.spiders.push({ i, c: 0, key: c === 'K' });
-      if (c === 'x') { s.xs.push(i); s.cr.push(0); } // cr: beats left, 0 while it still holds, -1 once it is gone.
       if (c === 'S') s.pos = i;
     }
     return s;
   }
-  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })), cr: s.cr.slice() });
+  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })) });
 
   // The rows of a level. One made of parts (bottom part first) has each part mirrored or not, as rnd decides, so no two runs are alike.
   // Parts join on the middle column only, so each can be checked on its own. Also returns the chest spots, lowest first.
@@ -59,9 +57,9 @@
     else { s.t[i] = ' '; ev.push({ k: 'fall', i }); }
   }
   // True while time matters even when he stands still.
-  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.cr.some(c => c > 0);
+  const live = s => s.mobs.length > 0 || s.spiders.length > 0;
   // One beat for everything that moves by itself.
-  function beat(s, a, b, ev, how) { slimes(s, a, b, ev, how); spiders(s, b, ev); cracks(s, b, ev); }
+  function beat(s, a, b, ev, how) { slimes(s, a, b, ev, how); spiders(s, b, ev); }
   // In line with him along a lane, with no wall or gate in between.
   function sees(s, i, b) {
     const w = s.w, dx = b % w - i % w, dy = Math.floor(b / w) - Math.floor(i / w), n = Math.abs(dx + dy);
@@ -79,15 +77,6 @@
       if (down(m.c) && m.i === b && !s.dead) { s.dead = true; s.by = 'spider'; }
     }
     ev.push({ k: 'spiders', i: b, c: s.spiders.map(m => m.c) });
-  }
-  function cracks(s, b, ev) {
-    if (!s.xs.length) return; const shake = [], gone = [];
-    s.xs.forEach((i, n) => {
-      if (s.t[i] !== 'x') { s.cr[n] = -1; return; }
-      if (s.cr[n] > 0) { if (--s.cr[n] === 0) { s.cr[n] = -1; s.t[i] = ' '; gone.push(i); if (i === b && !s.dead) { s.dead = true; s.by = 'gap'; } } }
-      else if (i === b) { s.cr[n] = LASTS; shake.push(i); }
-    });
-    if (shake.length || gone.length) ev.push({ k: 'crumble', i: b, shake, gone });
   }
   // One beat for every slime, at the same moment as the wizard goes from tile a to tile b (the same tile if he waits).
   function slimes(s, a, b, ev, how) {
@@ -111,6 +100,7 @@
       beat(s, s.pos, n, ev, how);
       s.pos = n; if (s.t[n] !== 'E') s.crossed++; ev.push({ k: how, i: n });
       if (s.dead) { ev.push({ k: 'hit', i: n }); return; }
+      if (s.t[n] === 'x' && !s.feather) { s.t[n] = ' '; s.dead = true; s.by = 'gap'; ev.push({ k: 'hit', i: n }); return; }
       if (s.t[n] === 'G') { s.keys--; s.t[n] = '.'; ev.push({ k: 'gate', i: n }); }
       if (s.t[n] === 'w') { // Stuck: everything else goes on while he struggles free.
         s.t[n] = '.'; ev.push({ k: 'web', i: n });

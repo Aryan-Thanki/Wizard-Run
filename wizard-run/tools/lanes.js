@@ -12,7 +12,7 @@ function solve(part, last, beats = 0, keys = 0, needKey = false) { // needKey: o
   const best = new Map(), q = [], wins = {};
   const push = (s, dir, from, act) => {
     if (s.dead) return;
-    const stop = !WR.move(s, dir), k = [s.pos, stop, s.t.join(''), s.mobs.map(m => m.i + '/' + m.d), s.spiders.map(m => m.c + '/' + m.key), s.cr, s.it.includes('k'), s.keys, s.gems].join('|'), old = best.get(k);
+    const stop = !WR.move(s, dir), k = [s.pos, stop, s.t.join(''), s.mobs.map(m => m.i + '/' + m.d), s.spiders.map(m => m.c + '/' + m.key), s.it.includes('k'), s.keys, s.gems].join('|'), old = best.get(k);
     if (old && old.s.coins >= s.coins) return;
     const n = { s, dir, stop, from, act }; best.set(k, n);
     if (s.won) { if (needKey && s.keys <= keys) return; const w = wins[s.gems]; if (!w || s.coins > w.s.coins) wins[s.gems] = n; } else q.push(n);
@@ -22,9 +22,9 @@ function solve(part, last, beats = 0, keys = 0, needKey = false) { // needKey: o
   const out = g => { const w = wins[g]; if (!w) return null; const path = []; for (let n = w; n.from; n = n.from) path.unshift(n.act); return { path, coins: w.s.coins, keys: w.s.keys }; };
   return { ways: Object.keys(wins).map(Number), out, states: best.size };
 }
-// Ways through without ever going back down, leaving out slimes, spiders, webs and cracks.
+// Ways through without ever going back down, leaving out slimes, spiders and webs. Cracked floor counts as closed.
 function lanes(part, last) {
-  let n = 0; (function go(s) { if (s.won) return n++; for (const d of ['up', 'left', 'right']) { const m = WR.move(s, d); if (m) go(m.s); } })({ ...WR.parse(isolate(part, last).map(r => r.replace(/[mnsKwx]/g, '.'))), keys: 1 }); return n;
+  let n = 0; (function go(s) { if (s.won) return n++; for (const d of ['up', 'left', 'right']) { const m = WR.move(s, d); if (m) go(m.s); } })({ ...WR.parse(isolate(part, last).map(r => r.replace(/[mnsKw]/g, '.').replace(/x/g, '#'))), keys: 1 }); return n;
 }
 function check(level) {
   let ok = true, all = 1; const P = level.parts;
