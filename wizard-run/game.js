@@ -586,12 +586,12 @@ function count() {
   hud(); if (S.crossed === 9) say(''); const e = S.t.indexOf('E'), g = tiles[e], d = g && g.getObjectByName('door');
   if (d && d.material === M.shut && S.crossed >= S.need) { d.material = M.portal; g.getObjectByName('bars').visible = false; burst(X(e), .8, Z(e), M.portal, 14); SFX.plate(); say('The door is open'); }
 }
-/* ---------- chests: a square with a picture on the left, details on the right, scrolled up and down ---------- */
+/* ---------- chests: a strip of everything inside down the left of the screen; the one it snaps to is chosen and described on the right ---------- */
 let chest = null;
 const CHESTS = { W: { title: 'Wands', all: WANDS, key: 'wand', own: 'wands' }, O: { title: 'Outfits', all: OUTFITS, key: 'outfit', own: 'outfits' }, M: { title: 'Shop', all: OUTFITS, key: 'outfit', own: 'outfits' } };
 // The chests show only what he owns, the shop everything that has a price.
 const stock = c => c === 'M' ? OUTFITS.flatMap((o, k) => o.price ? [k] : []) : save[CHESTS[c].own];
-let page = 0; // Which one of them is showing.
+let page = 0; // Which one of them is in the middle.
 // Draws a small model once and returns it as a picture.
 function photo(obj, zoom, y, w = 320, back = 0x2c2d30) {
   const s = new T.Scene(), c = new T.PerspectiveCamera(30, w / 400, .1, 20), l = new T.DirectionalLight(0xffffff, .7);
@@ -657,27 +657,28 @@ function openChest(c) {
   if (!stock(c).length) { SFX.no(); want = null; return say('No wands yet. Look for a chest in the dungeon.'); }
   const C = CHESTS[c], i = S.t.indexOf(c), lid = tiles[i].getObjectByName('lid'), all = stock(c); chest = c; want = null;
   if (lid) tween(260, k => lid.rotation.x = -1.7 * out(k)); SFX.key(); say('');
-  $('cTitle').textContent = C.title;
-  $('cList').innerHTML = all.map(k => [C.all[k], k]).map(([o, k]) => `<article><img src="${o.pic}" alt=""><div><h3>${o.name}</h3><p>${o.info}</p>${c === 'M' ? `<button class="buy" data-k="${k}"></button>` : ''}</div></article>`).join('');
-  if (c === 'M') price();
-  document.body.classList.add('shop'); $('chest').hidden = false; $('cList').scrollTop = Math.max(0, c === 'M' ? all.findIndex(k => !save.outfits.includes(k)) : all.indexOf(save[C.key])) * $('cList').clientHeight; picked(); $('cDone').focus({ preventScroll: true });
+  $('cList').innerHTML = all.map(k => `<button aria-label="${C.all[k].name}"><img src="${C.all[k].pic}" alt=""></button>`).join('');
+  document.body.classList.add('shop', 'chests'); $('chest').hidden = false; page = -1; $('cList').scrollTop = Math.max(0, c === 'M' ? all.findIndex(k => !save.outfits.includes(k)) : all.indexOf(save[C.key])) * pitch(); picked(); $('cDone').focus({ preventScroll: true });
 }
+// The distance from one item to the next.
+const pitch = () => { const [a, b] = $('cList').children; return b ? b.offsetTop - a.offsetTop : 1; };
 function picked() {
-  const C = CHESTS[chest], own = stock(chest), n = own.length, i = page = Math.max(0, Math.min(n - 1, Math.round($('cList').scrollTop / $('cList').clientHeight)));
-  $('cAt').textContent = `${i + 1} of ${n}`; $('cUp').disabled = i === 0; $('cDown').disabled = i === n - 1;
+  const C = CHESTS[chest], own = stock(chest), i = Math.max(0, Math.min(own.length - 1, Math.round($('cList').scrollTop / pitch()))), o = C.all[own[i]];
+  if (i === page) return; page = i;
+  [...$('cList').children].forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-pressed', n === i); });
+  $('cPic').src = o.pic; $('cName').textContent = o.name; $('cInfo').textContent = o.info; price();
   if (chest !== 'M' && save[C.key] !== own[i]) { // In the shop he only changes when a button is pressed.
     save[C.key] = own[i]; store(); dress(); tone(520, 700, .06, 'triangle', .08); }
 }
-const flip = d => $('cList').scrollTo({ top: (page + d) * $('cList').clientHeight, behavior: still ? 'auto' : 'smooth' });
-// Shop buttons: buy, then wear.
+const show = n => $('cList').scrollTo({ top: n * pitch(), behavior: still ? 'auto' : 'smooth' });
+// The shop button: buy, then wear.
 const coinText = n => `${n} coin${n === 1 ? '' : 's'}`;
 function price() {
-  $('cTitle').textContent = `Shop, ${coinText(save.coins)}`;
-  $('cList').querySelectorAll('.buy').forEach(b => {
-    const k = +b.dataset.k, short = OUTFITS[k].price - save.coins, own = save.outfits.includes(k);
-    b.textContent = own ? (save.outfit === k ? 'Wearing' : 'Wear') : short > 0 ? `${coinText(short)} short` : `Buy for ${OUTFITS[k].price}`;
-    b.disabled = own ? save.outfit === k : short > 0; b.classList.toggle('own', own);
-  });
+  const b = $('cBuy'), shop = chest === 'M'; b.hidden = !shop; $('cTitle').textContent = shop ? `Shop, ${coinText(save.coins)}` : CHESTS[chest].title;
+  if (!shop) return;
+  const k = stock(chest)[page], short = OUTFITS[k].price - save.coins, own = save.outfits.includes(k);
+  b.textContent = own ? (save.outfit === k ? 'Wearing' : 'Wear') : short > 0 ? `${coinText(short)} short` : `Buy for ${OUTFITS[k].price}`;
+  b.disabled = own ? save.outfit === k : short > 0; b.classList.toggle('own', own);
 }
 function buy(k) {
   const o = OUTFITS[k];
@@ -687,14 +688,15 @@ function buy(k) {
   } else tone(520, 700, .06, 'triangle', .08);
   save.outfit = k; store(); dress(); price(); hud(); $('cDone').focus({ preventScroll: true });
 }
-$('cList').addEventListener('click', e => { const b = e.target.closest('.buy'); if (b && chest === 'M') buy(+b.dataset.k); });
+$('cBuy').onclick = () => buy(stock(chest)[page]);
+$('cList').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show([...$('cList').children].indexOf(b)); });
 function closeChest() {
   picked();
   const C = CHESTS[chest], i = S.t.indexOf(chest), g = tiles[i], lid = g.getObjectByName('lid'); if (lid) tween(220, k => lid.rotation.x = -1.7 * (1 - k)); SFX.gate();
   if (chest === 'W') { const old = g.getObjectByName('sign'), n = wandMesh(save.wand); n.name = 'sign'; n.position.copy(old.position); n.scale.copy(old.scale); n.userData.spin = 1; g.remove(old); g.add(n); }
-  chest = null; $('chest').hidden = true; document.body.classList.remove('shop'); say(C.all[save[C.key]].name + (C.key === 'wand' ? ' equipped. One use per run.' : ' on.'));
+  chest = null; $('chest').hidden = true; document.body.classList.remove('shop', 'chests'); say(C.all[save[C.key]].name + (C.key === 'wand' ? ' equipped. One use per run.' : ' on.'));
 }
-$('cList').addEventListener('scroll', () => chest && picked()); $('cUp').onclick = () => flip(-1); $('cDown').onclick = () => flip(1); $('cDone').onclick = closeChest;
+$('cList').addEventListener('scroll', () => chest && picked()); $('cDone').onclick = closeChest;
 const chestAt = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return S.safe && n >= 0 && 'WOM'.includes(S.t[n]) ? S.t[n] : null; };
 
 function wandHelps() {
@@ -762,7 +764,7 @@ const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 
 addEventListener('keydown', e => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (menu) { if (k === 'Escape') setMenu(false); return; }
-  if (chest) { if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); flip(k === 'ArrowUp' ? -1 : 1); } else if (k === 'Escape') closeChest(); return; }
+  if (chest) { if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); show(page + (k === 'ArrowUp' ? -1 : 1)); } else if (k === 'Escape') closeChest(); return; }
   if (picking) { const d = { left: -1, right: 1 }[KEYS[k]]; if (d) { e.preventDefault(); turnTo(d); } else if (k === 'Escape') $('lBack').click(); return; }
   if (KEYS[k]) { e.preventDefault(); if (!e.repeat) steer(KEYS[k]); }
   else if (k === 'r' && lvl >= 0) load(lvl); else if (k === 'e' && lvl >= 0) useWand();

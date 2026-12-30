@@ -26,10 +26,14 @@
   <div id="brief" hidden><p id="needOf">Tiles to cross</p><strong id="need"></strong><p id="briefText">The path comes out of the dark as you run. Watch for dead ends: you can't turn back. Swipe up to start.</p></div>
   <button id="wand"><b id="wandName"></b><span id="wandInfo"></span></button>
 </footer>
-<section id="chest" role="dialog" aria-labelledby="cTitle" hidden>
-  <header><h2 id="cTitle"></h2><button id="cDone">Done</button></header>
-  <div id="cList" tabindex="0" aria-label="Scroll up and down to choose"></div>
-  <footer><button id="cUp" aria-label="Previous"><svg viewBox="0 0 16 16"><path d="M7 4h2v2h2v2h2v2h-3V8H6v2H3V8h2V6h2z"/></svg></button><span id="cAt"></span><button id="cDown" aria-label="Next"><svg viewBox="0 0 16 16"><path d="M7 12h2v-2h2V8h2V6h-3v2H6V6H3v2h2v2h2z"/></svg></button></footer>
+<section id="chest" role="dialog" aria-modal="true" aria-labelledby="cTitle" hidden>
+  <div id="cList" role="group" aria-label="Scroll up and down to choose"></div>
+  <div id="cCard">
+    <header><h2 id="cTitle"></h2><button id="cDone">Done</button></header>
+    <img id="cPic" alt="">
+    <div aria-live="polite"><h3 id="cName"></h3><p id="cInfo"></p></div>
+    <button id="cBuy"></button>
+  </div>
 </section>
 <section id="levels" role="dialog" aria-modal="true" aria-labelledby="lTitle" hidden>
   <div id="lCard">
