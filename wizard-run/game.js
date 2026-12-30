@@ -532,7 +532,7 @@ async function go(me) {
       mode = 'blocked'; want = null; tried = true; hud(); snap();
       if (sealed(heading)) say(doorNote());
       else if (!WR.moves(S).length) say(wandHelps() ? `Dead end. Use your ${WANDS[save.wand].name.toLowerCase()}, or turn back and fall.` : 'Dead end. The only way is back, and down.');
-      if (WR.live(S)) { // Slimes, spiders and cracked floor don't wait for him.
+      if (WR.live(S)) { // Slimes, spiders and the cracked floor under him don't wait.
         while (me === run && !want) { const w = WR.wait(S); S = w.s; play(w.ev); await tween(PACE, () => {}, 0, true); if (me !== run) return; if (S.dead) return fall(me, null, true); }
       } else await new Promise(ok => wake = ok);
       continue;

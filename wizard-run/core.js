@@ -5,7 +5,7 @@
 //   p plate (raises every b)   b sunken bridge      a warp pad (pair)
 //   W wand chest   O outfit chest   M shop stall (home base only)
 //   m n slime (hops right / left along its row, one tile per beat, and turns at walls and gaps)
-//   w cobweb (holds him for three beats)   x cracked floor (falls by itself soon after he comes near)
+//   w cobweb (holds him for three beats)   x cracked floor (gives way under him if he stops on it)
 //   s spider on a thread (drops when he lines up with it, then climbs back)   K the same, carrying a key
 //   o coin   c spot where a found chest can turn up (levels made of parts)
 //   * gem   k key   C found chest (put in by the game)   S start   E exit portal
@@ -13,7 +13,7 @@
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
   const HOLD = 3;              // Beats a cobweb holds him.
-  const NEAR = 4, LASTS = 10;  // Cracked floor starts to give way when he is this many rows below it, and lasts this many beats.
+  const LASTS = 2;             // Beats that cracked floor holds once he has stepped on it.
   const REACH = 4, SPIN = 9;   // How far a spider sees along a lane, and its beats from noticing him until it is ready again.
   const down = c => c <= SPIN - 2 && c >= SPIN - 4; // When a spider is on the floor: two beats after noticing him, for three beats.
 
@@ -59,7 +59,7 @@
     else { s.t[i] = ' '; ev.push({ k: 'fall', i }); }
   }
   // True while time matters even when he stands still.
-  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.cr.some(c => c >= 0);
+  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.cr.some(c => c > 0);
   // One beat for everything that moves by itself.
   function beat(s, a, b, ev, how) { slimes(s, a, b, ev, how); spiders(s, b, ev); cracks(s, b, ev); }
   // In line with him along a lane, with no wall or gate in between.
@@ -81,11 +81,11 @@
     ev.push({ k: 'spiders', i: b, c: s.spiders.map(m => m.c) });
   }
   function cracks(s, b, ev) {
-    if (!s.xs.length) return; const row = i => Math.floor(i / s.w), shake = [], gone = [];
+    if (!s.xs.length) return; const shake = [], gone = [];
     s.xs.forEach((i, n) => {
       if (s.t[i] !== 'x') { s.cr[n] = -1; return; }
       if (s.cr[n] > 0) { if (--s.cr[n] === 0) { s.cr[n] = -1; s.t[i] = ' '; gone.push(i); if (i === b && !s.dead) { s.dead = true; s.by = 'gap'; } } }
-      else if (row(b) - row(i) <= NEAR) { s.cr[n] = LASTS; shake.push(i); }
+      else if (i === b) { s.cr[n] = LASTS; shake.push(i); }
     });
     if (shake.length || gone.length) ev.push({ k: 'crumble', i: b, shake, gone });
   }
@@ -178,5 +178,5 @@
   }
   const moves = s => Object.keys(DIRS).filter(d => canEnter(s, at(s, s.pos, DIRS[d])));
 
-  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, NEAR, REACH, SPIN };
+  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, REACH, SPIN };
 })(typeof module === 'object' ? module.exports : window);

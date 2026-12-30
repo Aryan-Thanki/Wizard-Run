@@ -7,7 +7,7 @@ Wands and extra outfits are found, not given. One random chamber holds a chest a
 - `node tools/serve.js` then open http://localhost:5178
 - `levels.js` holds the maps. The characters are explained at the top of `core.js`.
 - Chamber 2, Overgrown Hall, is made of `parts` that are mirrored at random on every run. Slimes hop one tile per beat, also while the wizard stands at a wall. Coins buy outfits at the shop in the home base: any entry in OUTFITS (game.js) with a `price` is sold there and never found in chests.
-- Chamber 3, Spider Cellar, is built the same way. A spider drops when he comes in line with it, two beats later, stays down for three and climbs back; one carries the key and leaves it where it lands. A cobweb holds him for three beats while everything else goes on. Cracked floor falls a set number of beats after he comes near, so a detour closes that lane. The numbers are at the top of `core.js`.
+- Chamber 3, Spider Cellar, is built the same way. A spider drops when he comes in line with it, two beats later, stays down for three and climbs back; one carries the key and leaves it where it lands. A cobweb holds him for three beats while everything else goes on. Cracked floor only reacts when he steps on it: it holds for two beats, so he must not stop there. That is why the cracks sit on corners. The numbers are at the top of `core.js`.
 - `node tools/check.js` proves every level can be finished with all gems (`tools/lanes.js` does the levels made of parts). Run it after editing a map.
 - `node tools/generate.js` replaces ALL levels, including the hand-made first one, with newly generated ones (about 20 seconds).
 - `node tools/long.js 150 8 7 --write` rebuilds chamber 1 (tiles, seed, most turns; try other seeds for other layouts).
