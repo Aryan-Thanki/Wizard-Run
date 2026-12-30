@@ -589,19 +589,22 @@ function count() {
 /* ---------- chests: a strip of everything inside down the left of the screen; the one it snaps to is chosen and described on the right ---------- */
 let chest = null;
 const CHESTS = { W: { title: 'Wands', all: WANDS, key: 'wand', own: 'wands' }, O: { title: 'Outfits', all: OUTFITS, key: 'outfit', own: 'outfits' }, M: { title: 'Shop', all: OUTFITS, key: 'outfit', own: 'outfits' } };
-// The chests show only what he owns, the shop everything that has a price.
-const stock = c => c === 'M' ? OUTFITS.flatMap((o, k) => o.price ? [k] : []) : save[CHESTS[c].own];
+// The chests show everything, with what he doesn't have yet as a dark shape. The shop shows whatever has a price.
+const stock = c => c === 'M' ? OUTFITS.flatMap((o, k) => o.price ? [k] : []) : CHESTS[c].all.map((_, k) => k);
+const locked = k => chest !== 'M' && !save[CHESTS[chest].own].includes(k);
+const LOCK = '<svg viewBox="0 0 16 16"><path d="M5 2h6v2h1v3h1v7H3V7h1V4h1zm1 2v3h4V4zm1 5v3h2V9z" fill-rule="evenodd"/></svg>';
 let page = 0; // Which one of them is in the middle.
 // Draws a small model once and returns it as a picture.
-function photo(obj, zoom, y, w = 320, back = 0x2c2d30) {
+function photo(obj, zoom, y, w = 320, back = 0x2c2d30, dark) { // dark: only its outline, filled in black.
+  const flat = dark ? new T.MeshBasicMaterial({ color: lin(0x0e0f11) }) : null;
   const s = new T.Scene(), c = new T.PerspectiveCamera(30, w / 400, .1, 20), l = new T.DirectionalLight(0xffffff, .7);
-  s.background = new T.Color(back); l.position.set(2, 4, 4); s.add(new T.HemisphereLight(0xffffff, 0x555555, .55), l, obj); c.position.set(.9 * zoom, y + .5 * zoom, 2.6 * zoom); c.lookAt(0, y, 0);
+  s.background = new T.Color(back); s.overrideMaterial = flat; l.position.set(2, 4, 4); s.add(new T.HemisphereLight(0xffffff, 0x555555, .55), l, obj); c.position.set(.9 * zoom, y + .5 * zoom, 2.6 * zoom); c.lookAt(0, y, 0);
   rend.setPixelRatio(1); rend.setSize(w, 400, false); rend.render(s, c); const u = rend.domElement.toDataURL(); W = 0; return u;
 }
 function photos() {
-  WANDS.forEach((w, k) => w.pic = photo(wandMesh(k), .85, .08));
+  WANDS.forEach((w, k) => { w.pic = photo(wandMesh(k), .85, .08); w.shape = photo(wandMesh(k), .85, .08, 320, 0x2c2d30, true); });
   const was = save.outfit, home = wiz.parent, rot = body.rotation.y; wiz.position.set(0, 0, 0); body.rotation.y = 0;
-  OUTFITS.forEach((o, k) => { save.outfit = k; dress(); o.pic = photo(wiz, 1.05, o.hat ? .66 : o.top ? .58 : .5); }); save.outfit = was; dress(); body.rotation.y = rot; home.add(wiz);
+  OUTFITS.forEach((o, k) => { save.outfit = k; dress(); const y = o.hat ? .66 : o.top ? .58 : .5; o.pic = photo(wiz, 1.05, y); o.shape = photo(wiz, 1.05, y, 320, 0x2c2d30, true); }); save.outfit = was; dress(); body.rotation.y = rot; home.add(wiz);
   LEVELS.forEach((l, n) => l.pic = vista(l, n));
 }
 /* ---------- choosing a level: opens when he walks through the portal at home, dressed like the level showing ---------- */
@@ -654,22 +657,27 @@ function showLevel() {
 }
 function turnTo(d) { const n = save.pick + d; if (n < 0 || n >= LEVELS.length) return SFX.no(); save.pick = n; store(); tone(520, 700, .06, 'triangle', .08); showLevel(); }
 function openChest(c) {
-  if (!stock(c).length) { SFX.no(); want = null; return say('No wands yet. Look for a chest in the dungeon.'); }
   const C = CHESTS[c], i = S.t.indexOf(c), lid = tiles[i].getObjectByName('lid'), all = stock(c); chest = c; want = null;
   if (lid) tween(260, k => lid.rotation.x = -1.7 * out(k)); SFX.key(); say('');
-  $('cList').innerHTML = all.map(k => `<button aria-label="${C.all[k].name}"><img src="${C.all[k].pic}" alt=""></button>`).join('');
-  document.body.classList.add('shop', 'chests'); $('chest').hidden = false; page = -1; $('cList').scrollTop = Math.max(0, c === 'M' ? all.findIndex(k => !save.outfits.includes(k)) : all.indexOf(save[C.key])) * pitch(); picked(); $('cDone').focus({ preventScroll: true });
+  $('cList').innerHTML = all.map(k => locked(k) ? `<button class="locked" aria-label="Locked"><img src="${C.all[k].shape}" alt="">${LOCK}</button>` : `<button aria-label="${C.all[k].name}"><img src="${C.all[k].pic}" alt=""></button>`).join('');
+  document.body.classList.add('shop', 'chests'); $('chest').hidden = false; page = -1; $('cList').scrollTop = Math.max(0, c === 'M' ? all.findIndex(k => !save.outfits.includes(k)) : all.indexOf(save[C.key])) * pitch(); picked(); equip(); $('cDone').focus({ preventScroll: true });
 }
 // The distance from one item to the next.
 const pitch = () => { const [a, b] = $('cList').children; return b ? b.offsetTop - a.offsetTop : 1; };
 function picked() {
   const C = CHESTS[chest], own = stock(chest), i = Math.max(0, Math.min(own.length - 1, Math.round($('cList').scrollTop / pitch()))), o = C.all[own[i]];
-  if (i === page) return; page = i;
+  if (i === page) return; if (page >= 0) tone(520, 700, .06, 'triangle', .08); page = i;
   [...$('cList').children].forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-pressed', n === i); });
-  $('cPic').src = o.pic; $('cName').textContent = o.name; $('cInfo').textContent = o.info; price();
-  if (chest !== 'M' && save[C.key] !== own[i]) { // In the shop he only changes when a button is pressed.
-    save[C.key] = own[i]; store(); dress(); tone(520, 700, .06, 'triangle', .08); }
+  const no = locked(own[i]); $('cPic').src = no ? o.shape : o.pic; $('cName').textContent = no && !o.price ? 'Not found yet' : o.name;
+  $('cInfo').textContent = !no ? o.info : o.price ? `Locked. Sold at the shop for ${coinText(o.price)}.` : 'Locked. Look for a chest in the dungeon.'; price();
 }
+// Takes what the strip came to rest on, so scrolling past something doesn't. In the shop he only changes when a button is pressed.
+function equip() {
+  const C = CHESTS[chest], all = stock(chest), k = all[page];
+  if (chest !== 'M' && !locked(k) && save[C.key] !== k) { save[C.key] = k; store(); dress(); }
+  [...$('cList').children].forEach((b, n) => b.classList.toggle('worn', all[n] === save[C.key]));
+}
+let settle = 0;
 const show = n => $('cList').scrollTo({ top: n * pitch(), behavior: still ? 'auto' : 'smooth' });
 // The shop button: buy, then wear.
 const coinText = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -686,17 +694,17 @@ function buy(k) {
     if (save.coins < o.price) return;
     save.coins -= o.price; save.outfits = [...save.outfits, k].sort((a, b) => a - b); SFX.conjure();
   } else tone(520, 700, .06, 'triangle', .08);
-  save.outfit = k; store(); dress(); price(); hud(); $('cDone').focus({ preventScroll: true });
+  save.outfit = k; store(); dress(); price(); equip(); hud(); $('cDone').focus({ preventScroll: true });
 }
 $('cBuy').onclick = () => buy(stock(chest)[page]);
 $('cList').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show([...$('cList').children].indexOf(b)); });
 function closeChest() {
-  picked();
+  clearTimeout(settle); picked(); equip();
   const C = CHESTS[chest], i = S.t.indexOf(chest), g = tiles[i], lid = g.getObjectByName('lid'); if (lid) tween(220, k => lid.rotation.x = -1.7 * (1 - k)); SFX.gate();
   if (chest === 'W') { const old = g.getObjectByName('sign'), n = wandMesh(save.wand); n.name = 'sign'; n.position.copy(old.position); n.scale.copy(old.scale); n.userData.spin = 1; g.remove(old); g.add(n); }
-  chest = null; $('chest').hidden = true; document.body.classList.remove('shop', 'chests'); say(C.all[save[C.key]].name + (C.key === 'wand' ? ' equipped. One use per run.' : ' on.'));
+  chest = null; $('chest').hidden = true; document.body.classList.remove('shop', 'chests'); say(save[C.key] < 0 ? 'No wands yet. Look for a chest in the dungeon.' : C.all[save[C.key]].name + (C.key === 'wand' ? ' equipped. One use per run.' : ' on.'));
 }
-$('cList').addEventListener('scroll', () => chest && picked()); $('cDone').onclick = closeChest;
+$('cList').addEventListener('scroll', () => { if (!chest) return; picked(); clearTimeout(settle); settle = setTimeout(() => chest && equip(), 140); }); $('cDone').onclick = closeChest;
 const chestAt = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return S.safe && n >= 0 && 'WOM'.includes(S.t[n]) ? S.t[n] : null; };
 
 function wandHelps() {
