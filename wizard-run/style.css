@@ -6,7 +6,7 @@ h1,h2,p{margin:0}
 [hidden]{display:none!important}
 button{font:inherit;font-variant-ligatures:none;letter-spacing:.03em;color:inherit;border:0;cursor:pointer;min-height:48px;touch-action:manipulation}
 button:focus-visible{outline:3px solid #e3cf94;outline-offset:2px}
-body>header{position:fixed;inset:0 0 auto;display:flex;justify-content:space-between;gap:12px;padding:14px 16px;pointer-events:none;max-width:760px;margin:auto}
+body>header{position:fixed;inset:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 16px;pointer-events:none;max-width:760px;margin:auto}
 h1{font-size:30px;line-height:1.05;font-weight:700;text-shadow:0 3px 0 #0c0c0e}
 #sub{text-shadow:0 2px 0 #0c0c0e;margin-top:3px}
 nav{display:flex;gap:8px;flex:none}

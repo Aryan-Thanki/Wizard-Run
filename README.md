@@ -4,7 +4,7 @@ A blocky 3D dungeon puzzle game for Android. A small wizard never stops running,
 
 **Wizard Run is designed as a mobile app.** It is built around swipes, a full-screen phone display and vibration. The game itself is written with web technology, so it also runs in a desktop browser, which is the quickest way to try it or work on it.
 
-The game is in development: 12 chambers exist, and the first two are open to play.
+The game is in development: 12 chambers exist, and the first three are open to play.
 
 ## Run it in a browser
 
@@ -60,7 +60,7 @@ Android app (MainActivity.java)
 ### The game (`wizard-run/`)
 
 - **Rules are separate from graphics.** `core.js` knows nothing about the screen. Each move takes a game state and returns a new one, with a list of events such as `fall`, `gem` or `gate`. `game.js` turns those events into animation and sound. The level tools use the same rules, so what they prove holds in the real game.
-- **Levels are text.** Each map in `levels.js` is rows of characters: `.` is stone, `#` a wall, `i` ice, `k` a key, `E` the exit. The full list is at the top of `core.js`. Chamber 2 is made of parts that are mirrored at random, so its layout changes from run to run.
+- **Levels are text.** Each map in `levels.js` is rows of characters: `.` is stone, `#` a wall, `i` ice, `k` a key, `E` the exit. The full list is at the top of `core.js`. Chambers 2 and 3 are made of parts that are mirrored at random, so their layouts change from run to run.
 - **No image, model or audio files.** The scenery is built from simple shapes in code, and the sound effects and cave ambience are made with the Web Audio API.
 - **Progress is saved on the device** in `localStorage`. There are no accounts and no server.
 

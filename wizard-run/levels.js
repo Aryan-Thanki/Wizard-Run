@@ -1,5 +1,5 @@
-// Chamber 1 comes from tools/long.js and chamber 2 is made by hand; the rest come from tools/generate.js, which overwrites this file.
-// tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run.
+// Chamber 1 comes from tools/long.js and chambers 2 and 3 are made by hand; the rest come from tools/generate.js, which overwrites this file.
+// tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run. tip = shown before the start.
 // Run "node tools/check.js" after editing.
 var LEVELS = [
   {
@@ -166,6 +166,7 @@ var LEVELS = [
   {
     "name": "Overgrown Hall",
     "theme": "hall",
+    "tip": "Dodge the slimes.",
     "chests": [
       0,
       1
@@ -303,17 +304,126 @@ var LEVELS = [
     ]
   },
   {
-    "name": "Locked in",
-    "map": [
-      "  E  ",
-      ". ...",
-      "*.G.#",
-      "...# ",
-      ". .. ",
-      "....*",
-      "...k.",
-      "#*...",
-      "  S  "
+    "name": "Spider Cellar",
+    "theme": "cellar",
+    "tip": "Wait at a wall until a spider climbs back up. Webs hold you, cracked floor falls.",
+    "chests": [
+      0,
+      1
+    ],
+    "parts": [
+      [
+        "#####.#####",
+        "#####o#####",
+        "#####w#####",
+        "#####o#####",
+        "#####S#####",
+        "###########"
+      ],
+      [
+        "###.......#",
+        "###.#####.#",
+        "###.#####o#",
+        "###w#####s#",
+        "###.#####o#",
+        "###.#####o#",
+        "###.......#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#......*..#",
+        "#.#######x#",
+        "#.#######x#",
+        "#.#######x#",
+        "#.........#",
+        "###o###.###",
+        "###w###.###",
+        "###.....###",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#.#######o#",
+        "#w#######.#",
+        "#.#######K#",
+        "#o#######o#",
+        "#.#######.#",
+        "#.........#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "###.....###",
+        "###.###o###",
+        "###s###w###",
+        "###o###.###",
+        "#.........#",
+        "#o#######.#",
+        "#o#######s#",
+        "#.#######o#",
+        "#.........#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#o###o###.#",
+        "#o###*###.#",
+        "#o###s###o#",
+        "#s###w###.#",
+        "#.###w###.#",
+        "#.........#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#.###o###.#",
+        "#x###*###o#",
+        "#x###o###s#",
+        "#o###o###.#",
+        "#.###G###o#",
+        "#.........#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#.#######x#",
+        "#c#######x#",
+        "#.#######o#",
+        "#........o#",
+        "###.###s###",
+        "###w###.###",
+        "###.....###",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#.........#",
+        "#o###.###o#",
+        "#s###w###o#",
+        "#o###w###o#",
+        "#c###o###s#",
+        "#.###.###.#",
+        "#.........#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "#####E#####",
+        "#####.#####",
+        "###.....###",
+        "###x###.###",
+        "###x###o###",
+        "###.###s###",
+        "###o###.###",
+        "###.....###",
+        "#####.#####",
+        "#####.#####"
+      ]
     ]
   },
   {
