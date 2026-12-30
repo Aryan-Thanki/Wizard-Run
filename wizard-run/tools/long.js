@@ -47,5 +47,5 @@ const wide = [...m.map(r => ' ' + r + ' '), ' '.repeat(W + 2)], floor = (x, y) =
 const walled = wide.map((r, y) => [...r].map((c, x) => c !== ' ' ? c : [-1, 0, 1].some(a => [-1, 0, 1].some(b => floor(x + a, y + b))) ? '#' : ' ').join(''));
 if (process.argv.includes('--write')) {
   const f = path.join(__dirname, '../levels.js'), all = require(f); all[0] = { name: 'First steps', tiles: N, chests: L.chests, map: walled };
-  fs.writeFileSync(f, '// Chamber 1 comes from tools/long.js and chambers 2 to 4 are made by hand; the rest come from tools/generate.js, which overwrites this file.\n// tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run.\n// Run "node tools/check.js" after editing.\nvar LEVELS = ' + JSON.stringify(all, null, 2) + ';\nif (typeof module === "object") module.exports = LEVELS;\n');
+  fs.writeFileSync(f, '// Chamber 1 comes from tools/long.js and chambers 2 to 5 are made by hand; the rest come from tools/generate.js, which overwrites this file.\n// tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run.\n// Run "node tools/check.js" after editing.\nvar LEVELS = ' + JSON.stringify(all, null, 2) + ';\nif (typeof module === "object") module.exports = LEVELS;\n');
 }

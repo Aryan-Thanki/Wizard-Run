@@ -8,6 +8,8 @@
 //   w cobweb (holds him for three beats)   x cracked floor (a trap: drops the moment he steps on it, unless the feather wand holds it)
 //   s spider on a thread (drops when he lines up with it, then climbs back)   K the same, carrying a key
 //   r R grave (a skeleton climbs out and sinks back on a steady beat; R is half a round behind r)
+//   < > ^ v belt (carries him its way, as fast as ice, and turns him)   h hot iron (burns him if he stands on it for two beats)
+//   f F furnace in a wall (breathes fire over three tiles on its open side on a steady beat; F is half a round behind f)
 //   o coin   c spot where a found chest can turn up (levels made of parts)
 //   * gem   k key   C found chest (put in by the game)   S start   E exit portal
 (function (root) {
@@ -17,14 +19,16 @@
   const REACH = 4, SPIN = 9;   // How far a spider sees along a lane, and its beats from noticing him until it is ready again.
   const down = c => c <= SPIN - 2 && c >= SPIN - 4; // When a spider is on the floor: two beats after noticing him, for three beats.
 
-  const ROUND = 8;             // Beats in a skeleton's round: four in its grave, one with its hands out as a warning, three standing.
-  const slid = 3;              // Tiles he slides over ice in the time of one beat.
-  const stage = (s, m) => { const c = (s.beat + m.o) % ROUND; return c < 4 ? 0 : c === 4 ? 1 : 2; }; // 0 buried, 1 hands out (harmless), 2 standing.
+  const ROUND = 8;             // Beats in a skeleton's or furnace's round: four at rest, one as a warning, three deadly.
+  const FLAME = 3, SCORCH = 2; // Tiles a furnace reaches, and the beats he can stand on hot iron.
+  const BELT = { '<': 'left', '>': 'right', '^': 'up', v: 'down' };
+  const slid = 3;              // Tiles he slides over ice or a belt in the time of one beat.
+  const stage = (s, m) => { const c = (s.beat + m.o) % ROUND; return c < 4 ? 0 : c === 4 ? 1 : 2; }; // 0 at rest, 1 warning (harmless), 2 deadly.
 
   // need: tiles the wizard must stand on (the start counts) before the exit opens.
   function parse(rows, safe, need = 0) {
     const w = Math.max(...rows.map(r => r.length)), h = rows.length;
-    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], beat: 0 };
+    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], jets: [], beat: 0, heat: 0, face: null, hot: false };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = rows[y][x] || ' ', i = y * w + x;
       s.it[i] = '*kCo'.includes(c) ? c : '';
@@ -32,7 +36,13 @@
       if (c === 'm' || c === 'n') s.mobs.push({ i, d: c === 'm' ? 1 : -1 });
       if (c === 's' || c === 'K') s.spiders.push({ i, c: 0, key: c === 'K' });
       if (c === 'r' || c === 'R') s.graves.push({ i, o: c === 'R' ? ROUND / 2 : 0 });
+      if (c === 'f' || c === 'F') { s.jets.push({ i, o: c === 'F' ? ROUND / 2 : 0 }); s.t[i] = '#'; }
+      if (c === 'h') s.hot = true;
       if (c === 'S') s.pos = i;
+    }
+    for (const m of s.jets) { // Where each one blows: the side of its wall that is open.
+      m.d = Object.values(DIRS).find(d => { const n = at(s, m.i, d); return n >= 0 && !' #'.includes(s.t[n]); }) || DIRS.down; m.r = [];
+      for (let k = 1; k <= FLAME; k++) { const n = at(s, m.i, m.d, k); if (n < 0 || ' #GE'.includes(s.t[n])) break; m.r.push(n); }
     }
     return s;
   }
@@ -42,7 +52,7 @@
   // Parts join on the middle column only, so each can be checked on its own. Also returns the chest spots, lowest first.
   function layout(l, rnd = () => 1) {
     if (!l.parts) return { map: l.map, chests: l.chests || [] };
-    const swap = { m: 'n', n: 'm' }, map = l.parts.map(p => rnd() < .5 ? p.map(r => [...r].reverse().map(c => swap[c] || c).join('')) : p).reverse().flat(), chests = [];
+    const swap = { m: 'n', n: 'm', '<': '>', '>': '<' }, map = l.parts.map(p => rnd() < .5 ? p.map(r => [...r].reverse().map(c => swap[c] || c).join('')) : p).reverse().flat(), chests = [];
     for (let y = map.length; y--;) { const x = map[y].indexOf('c'); if (x >= 0) { chests.push([x, y]); map[y] = map[y].replace('c', '.'); } }
     return { map, chests };
   }
@@ -63,9 +73,16 @@
     else { s.t[i] = ' '; ev.push({ k: 'fall', i }); }
   }
   // True while time matters even when he stands still.
-  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.graves.length > 0;
+  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.graves.length > 0 || s.jets.length > 0 || s.hot;
   // One beat for everything that moves by itself.
-  function beat(s, a, b, ev, how) { s.beat++; slimes(s, a, b, ev, how); spiders(s, b, ev); graves(s, b, ev); }
+  function beat(s, a, b, ev, how) { s.beat++; slimes(s, a, b, ev, how); spiders(s, b, ev); graves(s, b, ev); jets(s, b, ev); }
+  // True while a furnace is breathing fire over tile b. One whose wall was turned into floor is out.
+  const burning = (s, b) => s.jets.some(m => s.t[m.i] === '#' && stage(s, m) === 2 && m.r.includes(b));
+  function jets(s, b, ev) {
+    if (!s.jets.length) return;
+    if (!s.dead && burning(s, b)) { s.dead = true; s.by = 'fire'; }
+    ev.push({ k: 'jets', i: b, c: s.jets.map(m => stage(s, m)) });
+  }
   // A skeleton keeps time whatever he does, and is gone once the floor over its grave has fallen.
   function graves(s, b, ev) {
     if (!s.graves.length) return;
@@ -76,6 +93,7 @@
   function bump(s, b) {
     const hit = (list, by, on) => { if (!s.dead && list.some(m => !m.gone && m.i === b && on(m))) { s.dead = true; s.by = by; } };
     hit(s.mobs, 'slime', () => true); hit(s.spiders, 'spider', m => down(m.c)); hit(s.graves, 'skeleton', m => stage(s, m) === 2);
+    if (!s.dead && burning(s, b)) { s.dead = true; s.by = 'fire'; }
   }
   // In line with him along a lane, with no wall or gate in between.
   function sees(s, i, b) {
@@ -112,10 +130,11 @@
   }
   // Travel from the current tile to n, then resolve whatever is there.
   function go(s, n, d, ev, how) {
+    s.heat = 0;
     for (let k = 0; ; k++) { // k: tiles slid so far.
       leave(s, s.pos, ev);
-      if (how !== 'slide' || k % slid === 1) beat(s, s.pos, n, ev, how); else bump(s, n);
-      s.pos = n; if (s.t[n] !== 'E') s.crossed++; ev.push({ k: how, i: n });
+      if (!k || k % slid === 1) beat(s, s.pos, n, ev, how); else bump(s, n);
+      s.pos = n; if (s.t[n] !== 'E') s.crossed++; ev.push({ k: how, i: n, d: s.face });
       if (s.dead) { ev.push({ k: 'hit', i: n }); return; }
       if (s.t[n] === 'x' && !s.feather) { s.t[n] = ' '; s.dead = true; s.by = 'gap'; ev.push({ k: 'hit', i: n }); return; }
       if (s.t[n] === 'G') { s.keys--; s.t[n] = '.'; ev.push({ k: 'gate', i: n }); }
@@ -139,6 +158,11 @@
         if (o >= 0) { s.t[o] = '.'; leave(s, n, ev); s.pos = o; s.crossed++; ev.push({ k: 'warp', i: o }); }
       }
       if (s.t[n] === 'E') { s.won = true; ev.push({ k: 'exit', i: n }); return; }
+      if (BELT[s.t[s.pos]]) {
+        s.face = BELT[s.t[s.pos]]; d = DIRS[s.face]; const to = at(s, s.pos, d);
+        if (canEnter(s, to)) { n = to; how = 'ride'; continue; }
+        return;
+      }
       const next = at(s, s.pos, d);
       if (s.t[s.pos] === 'i' && canEnter(s, next)) { n = next; how = 'slide'; continue; }
       return;
@@ -148,20 +172,22 @@
   function move(s0, dir) {
     const d = DIRS[dir], n = at(s0, s0.pos, d);
     if (!canEnter(s0, n)) return null;
-    const s = clone(s0), ev = [];
+    const s = clone(s0), ev = []; s.face = dir;
     go(s, n, d, ev, 'step');
     return { s, ev };
   }
   // He stands still for a beat while the slimes go on.
   function wait(s0) {
     const s = clone(s0), ev = [];
-    beat(s, s.pos, s.pos, ev, 'wait'); if (s.dead) ev.push({ k: 'hit', i: s.pos });
+    beat(s, s.pos, s.pos, ev, 'wait');
+    if (s.t[s.pos] === 'h' && !s.dead) { if (++s.heat >= SCORCH) { s.dead = true; s.by = 'iron'; } else ev.push({ k: 'sizzle', i: s.pos }); }
+    if (s.dead) ev.push({ k: 'hit', i: s.pos });
     return { s, ev };
   }
   function blink(s0, dir) {
     const d = DIRS[dir], n = at(s0, s0.pos, d, 2);
     if (!canEnter(s0, n)) return null;
-    const s = clone(s0), ev = [];
+    const s = clone(s0), ev = []; s.face = dir;
     go(s, n, d, ev, 'blink');
     return { s, ev };
   }

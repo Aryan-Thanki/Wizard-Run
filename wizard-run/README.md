@@ -1,6 +1,6 @@
 # Wizard Run
 
-Blocky 2.5D dungeon puzzler. The wizard never stops running, each tile he walks on falls (walls and other floor stay), and the way ahead comes out of the dark as he gets near (SIGHT in game.js). Levels are chosen in the picker that opens when he walks through the portal at the home base; it takes its colours, stone and greenery from the level's theme in THEMES. Chambers 1 to 4 are open for now (READY in game.js; PACE sets the speed).
+Blocky 2.5D dungeon puzzler. The wizard never stops running, each tile he walks on falls (walls and other floor stay), and the way ahead comes out of the dark as he gets near (SIGHT in game.js). Levels are chosen in the picker that opens when he walks through the portal at the home base; it takes its colours, stone and greenery from the level's theme in THEMES. Chambers 1 to 5 are open for now (READY in game.js; PACE sets the speed).
 
 Wands and extra outfits are found, not given. One random chamber holds a chest at one of its `chests` spots, and opening it hides the next.
 
@@ -9,6 +9,7 @@ Wands and extra outfits are found, not given. One random chamber holds a chest a
 - Chamber 2, Overgrown Hall, is made of `parts` that are mirrored at random on every run. Slimes hop one tile per beat, also while the wizard stands at a wall. Coins buy outfits at the shop in the home base: any entry in OUTFITS (game.js) with a `price` is sold there and never found in chests.
 - Chamber 3, Spider Cellar, is built the same way. A spider drops when he comes in line with it, two beats later, stays down for three and climbs back; one carries the key and leaves it where it lands. A cobweb holds him for three beats while everything else goes on. Cracked floor is a trap that drops the moment he steps on it, so there must always be a way round (`tools/check.js` proves there is). The numbers are at the top of `core.js`.
 - Chamber 4, Frozen Catacombs, is built the same way. On ice he slides, three tiles to a beat, and can't turn until a wall, a gap or plain stone stops him. Skeletons climb out of their graves on a steady round of eight beats, whatever he does: four buried, one with their hands out as a warning, three standing. `R` graves are half a round behind `r` ones. A grave must have somewhere to wait before it, or `tools/check.js` will say so.
+- Chamber 5, Ember Forge, is built the same way. Belts (`<` `>` `^` `v`) carry him as fast as ice and turn him, so he leaves them running the way they point. Furnaces (`f`, and `F` half a round behind) sit in a wall with exactly one open side and breathe fire over three tiles there, on the same eight beats as the skeletons. Hot iron (`h`) warns him after one beat standing still and burns him after two.
 - `node tools/check.js` proves every level can be finished with all gems (`tools/lanes.js` does the levels made of parts). Run it after editing a map.
 - `node tools/generate.js` replaces ALL levels, including the hand-made first one, with newly generated ones (about 20 seconds).
 - `node tools/long.js 150 8 7 --write` rebuilds chamber 1 (tiles, seed, most turns; try other seeds for other layouts).
