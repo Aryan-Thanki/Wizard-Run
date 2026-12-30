@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     // Back closes what is open, pauses a run, and leaves the app only from the home base.
     private static final String BACK = "(() => {"
             + "const $ = id => document.getElementById(id), shown = id => $(id) && !$(id).hidden;"
-            + "const hit = shown('menuBox') ? 'menuDone' : shown('chest') ? 'cDone'"
+            + "const hit = shown('menuBox') ? 'menuDone' : shown('chest') ? 'cDone' : shown('levels') ? 'lBack'"
             + " : shown('panel') ? 'home' : shown('home') ? 'menu' : null;"
             + "if (hit) $(hit).click(); return !!hit; })()";
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Wizard Run</title>
-<meta name="claude:search" content="Wizard Run is a playable 3D dungeon puzzle game. You steer a small blocky wizard who never stops running across grey stone tiles that fall away behind each step. Swipe to turn as the path rises out of the dark ahead, reach the door, then return to the home base, where one chest holds the wands and another the outfits found in the dungeon. Works with touch or arrow keys.">
+<meta name="claude:search" content="Wizard Run is a playable 3D dungeon puzzle game. You steer a small blocky wizard who never stops running across grey stone tiles that fall away behind each step. Swipe to turn as the path comes out of the dark ahead, reach the door, then return to the home base, where one chest holds the wands and another the outfits found in the dungeon. Works with touch or arrow keys.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#040405">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap">
@@ -23,14 +23,22 @@
 <p id="tally" hidden><b id="done"></b><span id="goal"></span></p>
 <p id="hint" role="status"></p>
 <footer>
-  <div id="brief" hidden><p id="needOf">Tiles to cross</p><strong id="need"></strong><p id="briefText">The path appears as you run. Watch for dead ends: you can't turn back. Swipe up to start.</p></div>
-  <div id="picker"><button id="prev" aria-label="Previous chamber">&lsaquo;</button><div><b id="pickName"></b><span id="pickInfo"></span></div><button id="next" aria-label="Next chamber">&rsaquo;</button></div>
+  <div id="brief" hidden><p id="needOf">Tiles to cross</p><strong id="need"></strong><p id="briefText">The path comes out of the dark as you run. Watch for dead ends: you can't turn back. Swipe up to start.</p></div>
   <button id="wand"><b id="wandName"></b><span id="wandInfo"></span></button>
 </footer>
 <section id="chest" role="dialog" aria-labelledby="cTitle" hidden>
   <header><h2 id="cTitle"></h2><button id="cDone">Done</button></header>
   <div id="cList" tabindex="0" aria-label="Scroll up and down to choose"></div>
   <footer><button id="cUp" aria-label="Previous"><svg viewBox="0 0 16 16"><path d="M7 4h2v2h2v2h2v2h-3V8H6v2H3V8h2V6h2z"/></svg></button><span id="cAt"></span><button id="cDown" aria-label="Next"><svg viewBox="0 0 16 16"><path d="M7 12h2v-2h2V8h2V6h-3v2H6V6H3v2h2v2h2z"/></svg></button></footer>
+</section>
+<section id="levels" role="dialog" aria-modal="true" aria-labelledby="lTitle" hidden>
+  <div id="lCard">
+    <header><h2 id="lTitle">Choose a level</h2><button id="lBack">Back</button></header>
+    <div id="lView"><img id="lPic" alt="" draggable="false"><button id="prev" aria-label="Previous level">&lsaquo;</button><button id="next" aria-label="Next level">&rsaquo;</button></div>
+    <div id="lText" aria-live="polite"><h3 id="lName"></h3><p id="lInfo"></p><div id="lGems" role="img"></div></div>
+    <button id="lGo"></button>
+  </div>
+  <div id="lGrow" aria-hidden="true"></div>
 </section>
 <section id="panel" role="dialog" aria-labelledby="pTitle" hidden>
   <h2 id="pTitle"></h2><div id="pGems"></div><p id="pText"></p>

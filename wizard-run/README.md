@@ -1,6 +1,6 @@
 # Wizard Run
 
-Blocky 2.5D dungeon puzzler. The wizard never stops running, each tile he walks on falls (walls and other floor stay), and the way ahead rises as he gets near. Chambers 1 and 2 are open for now (READY in game.js; PACE sets the speed).
+Blocky 2.5D dungeon puzzler. The wizard never stops running, each tile he walks on falls (walls and other floor stay), and the way ahead comes out of the dark as he gets near (SIGHT in game.js). Levels are chosen in the picker that opens when he walks through the portal at the home base; it takes its colours, stone and greenery from the level's theme in THEMES. Chambers 1 and 2 are open for now (READY in game.js; PACE sets the speed).
 
 Wands and extra outfits are found, not given. One random chamber holds a chest at one of its `chests` spots, and opening it hides the next.
 

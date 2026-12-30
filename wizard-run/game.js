@@ -33,8 +33,9 @@ const OUTFITS = [
 const THEMES = {
   hall: { stone: 0x8fae7c, wall: 0x47604a, post: 0x47604a, abyss: 0x040a06, mist: [0x86b08c, 0x5f8a68, 0x436650], dust: 0xdcea86, dustGlow: .6, decor: true },
 };
-const HOME = ['###E####', '#......#', '#......#', '#......#', '#......#', '#W.S..O#', '#......#', '#..M...#', '#......#', '########'];
-const AHEAD = 8, BEHIND = 5; // Rows that rise in front of the wizard, and rows below him that are in view. Rows stay once they have risen.
+const HOME = ['####E###', '#......#', '#......#', '#......#', '#......#', '#W.MS.O#', '#......#', '#......#', '#......#', '########'];
+const SIGHT = 13, DIM = 6; // Rows in front of the wizard before it is pitch black, and how many of them the dark takes to close in.
+const AHEAD = SIGHT + 3;   // Rows are put in place this far ahead, where it is too dark to see them arrive.
 // One chamber, picked at random, holds a chest with a wand or outfit he doesn't have yet. Opening it hides the next one.
 const any = a => a[Math.floor(Math.random() * a.length)];
 function hide() {
@@ -131,7 +132,16 @@ document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? 
 const rend = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 rend.outputEncoding = T.sRGBEncoding; rend.shadowMap.enabled = true; rend.shadowMap.type = T.PCFSoftShadowMap;
 // Things darken with depth below the floor as well as with distance, so whatever falls fades into the abyss.
-T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z + max( 0.0, - ( modelMatrix * vec4( transformed, 1.0 ) ).y - 0.6 ) * 0.6;\n#endif';
+// The way ahead also sinks into the dark, by rows in front of the wizard (from the camera's z). How far he sees travels in fogFar: near + 59 + rows.
+{
+  const c = Math.cos(VIEW.turn * Math.PI / 180), f = v => v.toFixed(4);
+  T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n uniform float fogNear;\n uniform float fogFar;\n#endif';
+  T.ShaderChunk.fog_vertex = `#ifdef USE_FOG
+ vec4 fogAt = modelMatrix * vec4( transformed, 1.0 );
+ float fogRows = - dot( viewMatrix[ 2 ].xyz, viewMatrix[ 3 ].xyz ) - fogAt.z - ( fogNear - 3.0 ) * ${f(Math.cos(VIEW.tilt * Math.PI / 180) * c)} + ${f(VIEW.lead * c)};
+ vFogDepth = - mvPosition.z + max( 0.0, - fogAt.y - 0.6 ) * 0.6 + fogFar * clamp( ( fogRows - ( fogFar - fogNear - 59.0 ) ) / ${f(DIM)} + 1.0, 0.0, 1.0 );
+#endif`;
+}
 const scene = new T.Scene(), ABYSS = 0x040405, DEPTH = 46; // DEPTH = how far things drop before they are removed.
 scene.background = new T.Color(ABYSS); scene.fog = new T.Fog(ABYSS, 14, 40);
 const cam = new T.PerspectiveCamera(34, 1, 1, 160);
@@ -234,9 +244,10 @@ function chestMesh(g) {
   box(lid, M.gate, .8, .18, .5, 0, .09, .24); for (const x of [-.32, .32]) { box(lid, M.iron, .08, .2, .53, x, .1, .24); box(g, M.iron, .08, .4, .53, x, .2); }
   box(lid, M.key, .14, .16, .06, 0, .02, .51); return g;
 }
+let lush = false; // Every tile gets greenery, for the picture in the level picker.
 // The same tile always gets the same greenery.
 function grow(g, i, kind, odds) {
-  if (!theme.decor) return; const h = Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= odds) return;
+  if (!theme.decor) return; const h = Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= odds && !lush) return;
   const m = new T.Mesh(any2(GREENS[kind], h >>> 8), M.decor); m.receiveShadow = true; g.add(m);
 }
 const any2 = (a, n) => a[n % a.length];
@@ -287,27 +298,24 @@ function itemMesh(k, i) {
   else { box(g, M.key, .22, .22, .08, 0, .14); box(g, M.iron, .09, .09, .1, 0, .14); box(g, M.key, .07, .3, .07, 0, -.08); box(g, M.key, .14, .06, .07, .07, -.2); box(g, M.key, .1, .06, .07, .05, -.09); }
   return g;
 }
-// Rows ahead rise as he gets near, and then stay for good. Only tiles he has walked on fall, so he can always come back for something he missed.
+// The track is simply there, coming out of the dark as he gets near, and stays for good. Only tiles he has walked on fall, so he can always come back for something he missed.
 const row = i => Math.floor(i / S.w); let top = 0, end = 0;
-function addRow(y, wait) {
+function addRow(y) {
   for (let i = y * S.w; i < (y + 1) * S.w; i++) {
-    const made = [];
-    if (S.t[i] !== ' ') { board.add(tiles[i] = tileMesh(S.t[i], i)); made.push(tiles[i]); }
-    if (S.it[i]) { board.add(items[i] = itemMesh(S.it[i], i)); made.push(items[i]); }
-    S.mobs.forEach((m, n) => { if (m.i === i) { board.add(slimes[n] = slimeMesh(i)); made.push(slimes[n]); } });
-    if (wait === undefined) continue;
-    for (const m of made) { const h = m.position.y; m.position.y = h - 9; tween(420, k => m.position.y = h - 9 * (1 - out(k)), wait + (i % S.w) * 25); }
+    if (S.t[i] !== ' ') board.add(tiles[i] = tileMesh(S.t[i], i));
+    if (S.it[i]) board.add(items[i] = itemMesh(S.it[i], i));
+    S.mobs.forEach((m, n) => { if (m.i === i) board.add(slimes[n] = slimeMesh(i)); });
   }
 }
-function build(rise) {
+function build(keep) { // keep: a rewind, so rows already seen stay.
   scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = [];
-  const at = row(S.pos), seen = Math.min(S.h, at + BEHIND); end = S.h; top = S.safe ? 0 : Math.max(0, rise ? at - AHEAD : Math.min(top, at - AHEAD));
-  for (let y = end - 1; y >= top; y--) addRow(y, rise && (S.safe || y < seen) ? (seen - y) * 45 : undefined);
+  const at = row(S.pos) - AHEAD; end = S.h; top = S.safe ? 0 : Math.max(0, keep ? Math.min(top, at) : at);
+  for (let y = end - 1; y >= top; y--) addRow(y);
 }
 function reveal() {
   if (S.safe) return;
   const at = row(S.pos);
-  while (top > 0 && top > at - AHEAD) addRow(--top, 0);
+  while (top > 0 && top > at - AHEAD) addRow(--top);
 }
 // The abyss: soft sheets of mist far below, each deeper one dimmer, and dust hanging at every depth.
 const mist = [], DUST = 60, dust = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ color: 0x9aa0ab, size: .1, transparent: true, opacity: .3, depthWrite: false }));
@@ -418,15 +426,15 @@ function place() { shed(); wiz.position.set(X(S.pos), 0, Z(S.pos)); wiz.visible 
 function dress() { const o = OUTFITS[save.outfit]; robeM.color.copy(lin(o.robe)); robeD.color.copy(lin(o.shade)); hat.visible = !!o.hat; hood.visible = !o.hat; for (const k in tops) tops[k].visible = o.top === k; orb.visible = staff.visible = save.wand >= 0; if (save.wand >= 0) { const r = lin(WANDS[save.wand].col); staffM.color.copy(r); staffM.emissive.copy(r); } }
 let fresh = true, run = 0; // Changes whenever a new board loads, so late animations can tell they are stale.
 async function load(n, state) {
-  const me = ++run; lvl = n; anims.length = 0; hist = []; aim = false; over = false; want = null; heading = null; mode = 'enter'; wake = null; charge = n < 0 || state || save.wand < 0 ? 0 : 1; found = ''; earned = 0; $('panel').hidden = true;
+  const me = ++run; lvl = n; anims.length = 0; hist = []; aim = false; over = false; want = null; heading = null; mode = 'enter'; wake = null; charge = n < 0 || state || save.wand < 0 ? 0 : 1; found = ''; earned = 0; $('panel').hidden = $('levels').hidden = true; picking = false; document.body.classList.remove('shop');
   const L = n < 0 ? { map: HOME, chests: [] } : WR.layout(LEVELS[n], Math.random);
   S = state || WR.parse(L.map, n < 0, n < 0 ? 0 : LEVELS[n].need);
   if (!state && save.stash && save.stash.lvl === n) { const at = save.stash.at, [x, y] = Array.isArray(at) ? at : L.chests[at]; S.it[y * S.w + x] = 'C'; }
   S.goal = n < 0 ? 0 : LEVELS[n].parts ? S.h - 2 : LEVELS[n].tiles || S.need; paint(n < 0 ? '' : LEVELS[n].theme);
-  place(); build(true); dress(); hud(); ambience(); fresh = true;
-  say(n < 0 ? 'Swipe left for wands, right for outfits, down for the shop, up to leave' : '');
-  body.position.y = 6;
-  await tween(320, k => body.position.y = 6 * (1 - k * k), Math.min(500, S.h * 30)); if (me !== run) return;
+  place(); build(); dress(); hud(); ambience(); fresh = true;
+  say(n < 0 ? 'Swipe left for the shop, right for outfits, up to leave. Tap the wand chest to open it.' : '');
+  body.position.y = 6; cv.style.opacity = 0; tween(650, k => cv.style.opacity = inOut(k), 60, true); // The whole place comes up out of the dark at once.
+  await tween(320, k => body.position.y = 6 * (1 - k * k), 450); if (me !== run) return;
   body.position.y = 0; burst(wiz.position.x, .05, wiz.position.z, M.stone, 8); SFX.step();
   rest(); if (want) { const d = want.dir; want = null; steer(d); }
 }
@@ -487,16 +495,51 @@ const CHESTS = { W: { title: 'Wands', all: WANDS, key: 'wand', own: 'wands' }, O
 const stock = c => c === 'M' ? OUTFITS.flatMap((o, k) => o.price ? [k] : []) : save[CHESTS[c].own];
 let page = 0; // Which one of them is showing.
 // Draws a small model once and returns it as a picture.
-function photo(obj, zoom, y) {
-  const s = new T.Scene(), c = new T.PerspectiveCamera(30, .8, .1, 20), l = new T.DirectionalLight(0xffffff, .7);
-  s.background = new T.Color(0x2c2d30); l.position.set(2, 4, 4); s.add(new T.HemisphereLight(0xffffff, 0x555555, .55), l, obj); c.position.set(.9 * zoom, y + .5 * zoom, 2.6 * zoom); c.lookAt(0, y, 0);
-  rend.setPixelRatio(1); rend.setSize(320, 400, false); rend.render(s, c); const u = rend.domElement.toDataURL(); W = 0; return u;
+function photo(obj, zoom, y, w = 320, back = 0x2c2d30) {
+  const s = new T.Scene(), c = new T.PerspectiveCamera(30, w / 400, .1, 20), l = new T.DirectionalLight(0xffffff, .7);
+  s.background = new T.Color(back); l.position.set(2, 4, 4); s.add(new T.HemisphereLight(0xffffff, 0x555555, .55), l, obj); c.position.set(.9 * zoom, y + .5 * zoom, 2.6 * zoom); c.lookAt(0, y, 0);
+  rend.setPixelRatio(1); rend.setSize(w, 400, false); rend.render(s, c); const u = rend.domElement.toDataURL(); W = 0; return u;
 }
 function photos() {
   WANDS.forEach((w, k) => w.pic = photo(wandMesh(k), .85, .08));
   const was = save.outfit, home = wiz.parent, rot = body.rotation.y; wiz.position.set(0, 0, 0); body.rotation.y = 0;
   OUTFITS.forEach((o, k) => { save.outfit = k; dress(); o.pic = photo(wiz, 1.05, o.hat ? .66 : o.top ? .58 : .5); }); save.outfit = was; dress(); body.rotation.y = rot; home.add(wiz);
+  LEVELS.forEach((l, n) => l.pic = vista(l, n));
 }
+/* ---------- choosing a level: opens when he walks through the portal at home, dressed like the level showing ---------- */
+let picking = false; const vistas = {};
+// The doorway of a level in its own colours. Levels that look alike share one picture.
+function vista(l, n) {
+  const shut = n >= READY, id = `${l.theme} ${shut}`; if (vistas[id]) return vistas[id];
+  const was = S, g = new T.Group(); S = WR.parse(l.theme ? ['##E##', '#...#', '#mo.#'] : ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); paint(l.theme); lush = true;
+  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i)));
+  g.children.forEach(m => m.position.z += 1.2); const pic = photo(g, 2.5, .55, 640, theme.abyss); S = was; lush = false; return vistas[id] = pic;
+}
+const css = (c, k = 1) => '#' + new T.Color(c).multiplyScalar(k).getHexString();
+const svg = (w, h, s) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${s}</svg>`, rect = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+// The frame is laid in the level's own wall stone.
+const bricks = c => `url("data:image/svg+xml,${encodeURIComponent(svg(72, 48, rect(0, 0, 72, 48, css(c, .42)) + [[0, 0, 33, 1], [36, 0, 33, 1.14], [-18, 24, 33, 1.08], [18, 24, 33, .9], [54, 24, 33, 1.08]].map(([x, y, w, k]) => rect(x, y, w, 21, css(c, k)) + rect(x, y, w, 3, css(c, k * 1.25))).join('')))}")`;
+// Moss along the top of the frame, vines down its side and grass at its foot. Drawn for the left half; the right is its mirror image.
+function vines(long) {
+  const [L, G, D] = [LEAF, LIGHT, DEEP].map(c => css(c)), F = '#f3ecd2'; let s = '';
+  for (const [x, len] of long) for (let y = 8, n = 0; y < len; y += 8, n++) { const q = x + (n >> 1) % 2 * 3; s += rect(q, y, 4, 8, D) + (n % 2 ? rect(q + (n % 4 === 1 ? 4 : -7), y, 7, 6, n % 3 ? L : G) : ''); if (n % 9 === 7) s += rect(q - 3, y, 9, 9, F) + rect(q, y + 3, 3, 3, '#e3cf94'); }
+  for (let x = 0, n = 0; x < 324; x += 12, n++) { const h = [14, 18, 11, 21, 13, 16][n % 6]; s += rect(x, 3, 12, h, L) + rect(x, n % 3 ? 1 : 0, 12, 5, G) + (n % 4 === 1 ? rect(x + 3, h, 6, 7, D) : ''); }
+  return svg(324, 460, s);
+}
+const FOOT = () => svg(180, 26, [[2, 18], [8, 24], [14, 14], [24, 20], [31, 12], [52, 15], [58, 21], [64, 11], [104, 13], [110, 19]].map(([x, h], n) => rect(x, 26 - h, 5, h, css([LEAF, LIGHT, DEEP][n % 3]))).join('') + rect(0, 21, 74, 5, css(DEEP)));
+const GROWTH = `<i>${vines([[7, 330], [24, 34], [62, 30], [112, 26]])}</i><i>${vines([[7, 250], [36, 32], [88, 28]])}</i><i>${FOOT()}</i><i>${FOOT()}</i>`;
+function openLevels() { picking = true; want = null; say(''); $('levels').hidden = false; document.body.classList.add('shop'); showLevel(); }
+function showLevel() {
+  const n = save.pick, l = LEVELS[n], th = { ...PLAIN, ...THEMES[l.theme] }, shut = n >= READY, best = save.gems[n], b = $('levels');
+  b.style.cssText = `--bricks:${bricks(th.wall)};--stone:${css(th.wall)};--deep:${css(th.wall, .5)};--lit:${css(th.stone)};--dark:${css(th.abyss)}`;
+  b.classList.toggle('shut', shut); $('lGrow').innerHTML = th.decor ? GROWTH : '';
+  $('lPic').src = l.pic; $('lName').textContent = `${n + 1}. ${l.name}`;
+  $('lInfo').textContent = shut ? 'Still sealed' : l.parts ? `${l.parts.flat().length - 2} rows to climb` : `${l.tiles} tiles to cross`;
+  $('lGems').innerHTML = shut ? '' : [0, 1, 2].map(i => `<i class="${i < (best || 0) ? 'on' : ''}"></i>`).join(''); $('lGems').setAttribute('aria-label', shut ? '' : `Best run: ${best || 0} of 3 gems`);
+  $('prev').disabled = n === 0; $('next').disabled = n >= LEVELS.length - 1; $('lGo').disabled = shut; $('lGo').textContent = shut ? 'Sealed' : 'Enter';
+  (shut ? $('lBack') : $('lGo')).focus({ preventScroll: true });
+}
+function turnTo(d) { const n = save.pick + d; if (n < 0 || n >= LEVELS.length) return SFX.no(); save.pick = n; store(); tone(520, 700, .06, 'triangle', .08); showLevel(); }
 function openChest(c) {
   if (!stock(c).length) { SFX.no(); want = null; return say('No wands yet. Look for a chest in the dungeon.'); }
   const C = CHESTS[c], i = S.t.indexOf(c), lid = tiles[i].getObjectByName('lid'), all = stock(c); chest = c; want = null;
@@ -566,10 +609,7 @@ async function fall(me, dir, hit) {
 }
 function win() {
   over = true; wiz.visible = false;
-  if (S.safe) {
-    if (save.pick < READY) return load(save.pick);
-    load(-1).then(() => say('That chamber is still sealed. Pick another below.')); return;
-  }
+  if (S.safe) return openLevels();
   const n = lvl; save.gems[n] = Math.max(save.gems[n] || 0, S.gems); store();
   panel('Chamber cleared', S.gems, `You crossed ${S.crossed} tiles. ` + (S.gems === 3 ? 'A perfect run.' : 'Some forks hide a gem.') + purse() + news(), 'Return to base', () => load(-1), 'Run it again', () => load(n));
 }
@@ -582,15 +622,14 @@ function panel(title, gems, text, a, fa, b, fb) {
 }
 const say = t => { $('hint').textContent = t; };
 function hud() {
-  const home = lvl < 0, r = WANDS[save.wand], P = LEVELS[save.pick], brief = !home && mode !== 'run' && mode !== 'blocked' && !hist.length && !over;
+  const home = lvl < 0, r = WANDS[save.wand], brief = !home && mode !== 'run' && mode !== 'blocked' && !hist.length && !over;
   $('name').textContent = home ? 'Wizard Run' : LEVELS[lvl].name;
   $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
   $('tally').hidden = home || brief; $('tally').classList.toggle('open', far() >= S.goal); $('done').textContent = far(); $('goal').textContent = ' / ' + S.goal;
   $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = lanes() ? 'Rows to climb' : 'Tiles to cross';
-  $('briefText').textContent = lanes() ? 'Lanes split and rejoin, and change every run. Dodge the slimes. Swipe up to start.' : "The path appears as you run. Watch for dead ends: you can't turn back. Swipe up to start.";
-  $('retry').hidden = $('home').hidden = home; $('picker').hidden = !home;
-  $('pickName').textContent = `${save.pick + 1}. ${P.name}`; $('pickInfo').textContent = save.pick >= READY ? 'Still sealed' : (P.parts ? `${P.parts.flat().length - 2} rows to climb` : `${P.tiles} tiles to cross`) + (save.gems[save.pick] === undefined ? '' : `, best ${save.gems[save.pick]} of 3 gems`);
-  $('prev').disabled = save.pick === 0; $('next').disabled = save.pick >= LEVELS.length - 1;
+  $('briefText').textContent = lanes() ? 'Lanes split and rejoin, and change every run. Dodge the slimes. Swipe up to start.' : "The path comes out of the dark as you run. Watch for dead ends: you can't turn back. Swipe up to start.";
+  $('retry').hidden = $('home').hidden = home; document.body.classList.toggle('base', home);
+
   $('wand').hidden = home || brief || over || !r; $('wand').disabled = !charge || over; $('wand').classList.toggle('aim', aim);
   if (r) $('wandName').textContent = aim ? 'Cancel' : r.name; if (r) $('wandInfo').textContent = aim ? r.aim : charge ? r.info : 'Used on this run';
 }
@@ -599,7 +638,7 @@ function useWand() {
   if (save.wand < 2) { aim = !aim; want = null; return hud(); }
   if (save.wand === 2) {
     if (!hist.length) return say('Nothing to rewind yet');
-    run++; anims.length = 0; want = null; wake = null; const back = Math.min(3, hist.length); S = hist[hist.length - back]; hist.length -= back; charge = 0; SFX.rewind(); build(false); place(); mode = 'ready'; heading = null; burst(wiz.position.x, .5, wiz.position.z, M.key, 14); say('Swipe to run on');
+    run++; anims.length = 0; cv.style.opacity = 1; want = null; wake = null; const back = Math.min(3, hist.length); S = hist[hist.length - back]; hist.length -= back; charge = 0; SFX.rewind(); build(true); place(); mode = 'ready'; heading = null; burst(wiz.position.x, .5, wiz.position.z, M.key, 14); say('Swipe to run on');
   } else { charge = 0; S = WR.clone(S); S.feather = 3; SFX.conjure(); burst(wiz.position.x, .3, wiz.position.z, M.warp, 14); say('The next three tiles will hold'); }
   hud(); snap();
 }
@@ -610,6 +649,7 @@ addEventListener('keydown', e => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (menu) { if (k === 'Escape') setMenu(false); return; }
   if (chest) { if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); flip(k === 'ArrowUp' ? -1 : 1); } else if (k === 'Escape') closeChest(); return; }
+  if (picking) { const d = { left: -1, right: 1 }[KEYS[k]]; if (d) { e.preventDefault(); turnTo(d); } else if (k === 'Escape') $('lBack').click(); return; }
   if (KEYS[k]) { e.preventDefault(); if (!e.repeat) steer(KEYS[k]); }
   else if (k === 'r' && lvl >= 0) load(lvl); else if (k === 'e' && lvl >= 0) useWand();
 });
@@ -627,8 +667,10 @@ cv.addEventListener('pointermove', e => { if (!from || from.done) return; const 
 cv.addEventListener('pointerup', e => {
   if (from && !from.done) { // A tap: step toward the tapped spot on the floor.
     const ray = new T.Raycaster(), p = new T.Vector3(); ray.setFromCamera(new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
+    const hit = S.safe && mode === 'ready' && !over && !chest && ['W', 'O', 'M'].map(c => [c, ray.intersectObject(tiles[S.t.indexOf(c)], true)[0]]).filter(h => h[1]).sort((a, b) => a[1].distance - b[1].distance)[0];
+    if (hit) { from = null; return openChest(hit[0]); } // Anywhere on the chest or stall, however tall.
     if (ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), p)) {
-      const c = S.safe && mode === 'ready' && ['W', 'O', 'M'].find(c => { const i = S.t.indexOf(c); return Math.hypot(p.x - X(i), p.z - Z(i)) < .9; });
+      const c = S.safe && mode === 'ready' && !over && ['W', 'O', 'M'].find(c => { const i = S.t.indexOf(c); return Math.hypot(p.x - X(i), p.z - Z(i)) < .9; });
       if (c && !chest) { from = null; return openChest(c); }
       const x = p.x - wiz.position.x, z = p.z - wiz.position.z; if (Math.max(Math.abs(x), Math.abs(z)) > .5) steer(toDir(x, z)); }
   }
@@ -646,8 +688,9 @@ function setMenu(on) { menu = on; from = null; $('menuBox').hidden = !on; if (on
 const flick = (id, key, demo) => $(id).onclick = () => { save[key] = !save[key]; store(); switches(); ambience(); if (save[key]) demo(); };
 flick('setSound', 'sound', () => SFX.gem()); flick('setSteps', 'steps', () => SFX.step()); flick('setBuzz', 'buzz', () => buzz(60));
 $('menu').onclick = () => setMenu(true); $('menuDone').onclick = () => setMenu(false); $('menuBox').onclick = e => { if (e.target === $('menuBox')) setMenu(false); };
-$('prev').onclick = () => { save.pick--; store(); hud(); }; $('next').onclick = () => { save.pick++; store(); hud(); };
-document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => b.id !== 'pMain' && b.id !== 'menu' && !b.role && b.blur()));
+$('prev').onclick = () => turnTo(-1); $('next').onclick = () => turnTo(1); $('lBack').onclick = () => load(-1); $('lGo').onclick = () => load(save.pick);
+{ let x0 = null; const b = $('levels'); b.addEventListener('pointerdown', e => x0 = e.clientX); b.addEventListener('pointerup', e => { const d = e.clientX - x0; if (x0 !== null && Math.abs(d) > 40) turnTo(d < 0 ? 1 : -1); x0 = null; }); b.addEventListener('pointercancel', () => x0 = null); }
+document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => b.id !== 'pMain' && b.id !== 'menu' && !b.closest('#levels') && !b.role && b.blur()));
 
 /* ---------- frame loop ---------- */
 const look = new T.Vector3(); let lastT = 0, zoom = 0, W = 0, H = 0;
@@ -670,7 +713,7 @@ function frame(now) {
   const cutTo = fresh; if (fresh) { look.copy(goal); fresh = false; } else look.lerp(goal, 1 - Math.exp(-dt / 220));
   zoom = zoom && !cutTo ? zoom + (dist - zoom) * (1 - Math.exp(-dt / 260)) : dist;
   cam.position.set(look.x + zoom * Math.cos(tilt) * Math.sin(turn), look.y + zoom * Math.sin(tilt), look.z + zoom * Math.cos(tilt) * Math.cos(turn)); cam.lookAt(look);
-  abyss(t); scene.fog.near = dist + 3; scene.fog.far = dist + 62;
+  abyss(t); scene.fog.near = dist + 3; scene.fog.far = scene.fog.near + 59 + (S.safe ? 40 : SIGHT);
   sun.target.position.copy(look); sun.position.set(look.x - 6, 13, look.z + 5); lamp.position.set(wiz.position.x + .3, 1.3, wiz.position.z + .3);
   rend.render(scene, cam);
 }
