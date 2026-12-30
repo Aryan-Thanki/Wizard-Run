@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wizard Run</title>
+<meta name="claude:search" content="Wizard Run is a playable 3D dungeon puzzle game. You steer a small blocky wizard who never stops running across grey stone tiles that fall away behind each step. Swipe to turn as the path rises out of the dark ahead, reach the door, then return to the home base, where one chest holds the wands and another the outfits found in the dungeon. Works with touch or arrow keys.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#040405">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+20&text=0123456789&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Dungeon"></canvas>
+<header>
+  <div id="where"><h1 id="name">Wizard Run</h1><p id="sub">Loading the dungeon</p></div>
+  <nav>
+    <button id="retry" aria-label="Restart chamber"><svg viewBox="0 0 16 16"><path d="M3 3h2v2h6v2h2v5h-2v2H5v-2H3v-2h2v2h6V7H5v2H3V7H1V5h2z"/></svg></button>
+    <button id="home" aria-label="Back to home base"><svg viewBox="0 0 16 16"><path d="M7 2h2v2h2v2h2v2h1v2h-2v4H9v-3H7v3H4v-4H2V8h1V6h2V4h2z"/></svg></button>
+    <button id="menu" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="0 0 16 16"><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z"/></svg></button>
+  </nav>
+</header>
+<p id="tally" hidden><b id="done"></b><span id="goal"></span></p>
+<p id="hint" role="status"></p>
+<footer>
+  <div id="brief" hidden><p id="needOf">Tiles to cross</p><strong id="need"></strong><p id="briefText">The path appears as you run. Watch for dead ends: you can't turn back. Swipe up to start.</p></div>
+  <div id="picker"><button id="prev" aria-label="Previous chamber">&lsaquo;</button><div><b id="pickName"></b><span id="pickInfo"></span></div><button id="next" aria-label="Next chamber">&rsaquo;</button></div>
+  <button id="wand"><b id="wandName"></b><span id="wandInfo"></span></button>
+</footer>
+<section id="chest" role="dialog" aria-labelledby="cTitle" hidden>
+  <header><h2 id="cTitle"></h2><button id="cDone">Done</button></header>
+  <div id="cList" tabindex="0" aria-label="Scroll up and down to choose"></div>
+  <footer><button id="cUp" aria-label="Previous"><svg viewBox="0 0 16 16"><path d="M7 4h2v2h2v2h2v2h-3V8H6v2H3V8h2V6h2z"/></svg></button><span id="cAt"></span><button id="cDown" aria-label="Next"><svg viewBox="0 0 16 16"><path d="M7 12h2v-2h2V8h2V6h-3v2H6V6H3v2h2v2h2z"/></svg></button></footer>
+</section>
+<section id="panel" role="dialog" aria-labelledby="pTitle" hidden>
+  <h2 id="pTitle"></h2><div id="pGems"></div><p id="pText"></p>
+  <div><button id="pMain"></button><button id="pAlt"></button></div>
+</section>
+<section id="menuBox" role="dialog" aria-modal="true" aria-labelledby="mTitle" hidden>
+  <div>
+    <h2 id="mTitle">Menu</h2>
+    <button class="row" id="setSound" role="switch" aria-checked="true" aria-describedby="setSoundInfo" aria-labelledby="setSoundName"><span><b id="setSoundName">Sound</b><small id="setSoundInfo">Everything you hear</small></span><i class="slide"></i></button>
+    <button class="row" id="setSteps" role="switch" aria-checked="true" aria-describedby="setStepsInfo" aria-labelledby="setStepsName"><span><b id="setStepsName">Walking sounds</b><small id="setStepsInfo">Footsteps and falling tiles</small></span><i class="slide"></i></button>
+    <button class="row" id="setBuzz" role="switch" aria-checked="true" aria-describedby="setBuzzInfo" aria-labelledby="setBuzzName"><span><b id="setBuzzName">Vibration</b><small id="setBuzzInfo">Falling tiles and falls</small></span><i class="slide"></i></button>
+    <button id="menuDone">Done</button>
+  </div>
+</section>
+<script src="three.min.js"></script>
+<script src="core.js"></script>
+<script src="levels.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

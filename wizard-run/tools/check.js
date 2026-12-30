@@ -1,0 +1,19 @@
+// Proves that every level can be finished with all gems and no relic.
+const { analyse } = require('./solver.js'), lanes = require('./lanes.js'); let bad = 0;
+const LEVELS = require('../levels.js');
+LEVELS.forEach((l, i) => {
+  if (l.parts) { console.log(String(i + 1).padStart(2), 'in parts:'); if (!lanes.check(l)) bad++; return; }
+  const a = analyse(l.map, 1e6, l.need); if (!a.sol) bad++; console.log(String(i + 1).padStart(2), a.sol ? 'ok ' : 'BAD', l.name.padEnd(18), a.sol ? `${a.sol.length} moves, ${a.paths} perfect route(s): ${a.sol.map(d => d[0]).join('')}` : '');
+});
+// Every spot where a chest can turn up must be floor on a way to the door.
+LEVELS.forEach((l, n) => !l.parts && (l.chests || []).forEach(([x, y]) => {
+  const rows = l.map.map((r, j) => [...r].map((c, i) => i === x && j === y ? '*' : c === '*' ? '.' : c).join('')), ok = l.map[y][x] === '.' && analyse(rows, 1e6, l.need).sol; if (!ok) bad++;
+  console.log(ok ? 'ok ' : 'BAD', `chest spot ${x},${y} in chamber ${n + 1}`);
+}));
+// In a level made of parts the spots are marked c: moving the gem there must leave it within reach.
+LEVELS.forEach((l, n) => l.parts && l.parts.forEach((p, k) => {
+  if (!p.join('').includes('c')) return;
+  const q = p.map(r => r.replace('*', '.').replace('c', '*')); let ok = true; for (let b = 0; b < 16; b++) ok = ok && !!lanes.solve(q, k === l.parts.length - 1, b).out(1); if (!ok) bad++;
+  console.log(ok ? 'ok ' : 'BAD', `chest spot in part ${k + 1} of chamber ${n + 1}`);
+}));
+process.exit(bad ? 1 : 0);

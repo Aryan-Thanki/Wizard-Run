@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A blocky wizard's hat, kept inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#8F2F3C" android:pathData="M54,28h12v6h-6v6h6v12h6v12H36V52h6V40h6v-6h6z" />
+    <path android:fillColor="#E3CF94" android:pathData="M36,64h36v6H36z" />
+    <path android:fillColor="#8F2F3C" android:pathData="M27,70h54v8H27z" />
+</vector>

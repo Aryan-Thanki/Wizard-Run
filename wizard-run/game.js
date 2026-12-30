@@ -1,0 +1,683 @@
+{
+const $ = id => document.getElementById(id), T = THREE, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- saved progress ---------- */
+let save = { open: 0, pick: 0, gems: {}, wand: -1, outfit: 0, wands: [], outfits: [0], stash: null, coins: 0, best: {}, sound: true, steps: true, buzz: true, v: 4 };
+try { save = { ...save, ...JSON.parse(localStorage.getItem('wizard-run') || '{}') }; if (save.v !== 4) { if (save.v !== 3) save.gems = {}; Object.assign(save, { wand: -1, outfit: 0, wands: [], outfits: [0], stash: null, v: 4 }); } } catch (e) {}
+if (save.pick >= LEVELS.length) save.pick = 0;
+const store = () => { try { localStorage.setItem('wizard-run', JSON.stringify(save)); } catch (e) {} };
+const READY = 2;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
+const SCALE = .75;    // Size of the dungeon on screen. Lower is further away.
+const VIEW = { tilt: 34, turn: 24, lead: 3.6 }; // Camera: degrees above the floor, degrees round to the right, and how far past the wizard it looks.
+const PACE = 267;     // Milliseconds per tile while running.
+const allGems = () => LEVELS.slice(0, READY).reduce((a, _, i) => a + (save.gems[i] || 0), 0);
+
+const WANDS = [
+  { name: 'Blink wand', info: 'Leap over one tile, wall or gap.', col: 0x6ff0d0, aim: 'Swipe to blink two tiles that way' },
+  { name: 'Stone wand', info: 'Turn one wall or gap into floor.', col: 0xffb347, aim: 'Swipe toward a wall or gap' },
+  { name: 'Time wand', info: 'Rewind your last three moves.', col: 0xff8c8f },
+  { name: 'Feather wand', info: 'The next three tiles don\'t fall.', col: 0xf7f3e6 },
+];
+// robe, shade, trim colour and headwear
+const OUTFITS = [
+  { name: 'White robe', info: 'Plain and simple. No trim, just a hood.', robe: 0xf1f1ee, shade: 0xc4c6ca },
+  { name: 'Ash robe', info: 'Dull grey, to match the dungeon stone.', robe: 0x85878c, shade: 0x5c5e63 },
+  { name: 'Black robe', info: 'For wizards who like the dark.', robe: 0x35363b, shade: 0x232428 },
+  { name: 'Red robe', info: 'The old robe, with its pointed hat.', robe: 0xa83a48, shade: 0x6e2430, hat: true },
+  // Those with a price are sold at the shop and never turn up in dungeon chests. Together they cost no more than the coins there are to earn.
+  { name: 'Moss robe', info: 'Soft and green, with a sprout on top.', robe: 0x5f8f4a, shade: 0x3d6636, top: 'sprout', price: 8 },
+  { name: 'Petal robe', info: 'Pink, with a crown of flowers.', robe: 0xe79ab5, shade: 0xb56a88, top: 'crown', price: 12 },
+  { name: 'Slime robe', info: 'A small slime rides along. It is friendly.', robe: 0x7a3f9e, shade: 0x54296f, top: 'slime', price: 15 },
+];
+// Colours for a level's theme. Anything left out keeps its plain dungeon colour.
+const THEMES = {
+  hall: { stone: 0x8fae7c, wall: 0x47604a, post: 0x47604a, abyss: 0x040a06, mist: [0x86b08c, 0x5f8a68, 0x436650], dust: 0xdcea86, dustGlow: .6, decor: true },
+};
+const HOME = ['###E####', '#......#', '#......#', '#......#', '#......#', '#W.S..O#', '#......#', '#..M...#', '#......#', '########'];
+const AHEAD = 8, BEHIND = 5; // Rows that rise in front of the wizard, and rows below him that are in view. Rows stay once they have risen.
+// One chamber, picked at random, holds a chest with a wand or outfit he doesn't have yet. Opening it hides the next one.
+const any = a => a[Math.floor(Math.random() * a.length)];
+function hide() {
+  if (save.stash) return;
+  const loot = [...WANDS.map((_, k) => ['wands', k]), ...OUTFITS.map((_, k) => ['outfits', k])].filter(([own, k]) => !save[own].includes(k) && !(own === 'outfits' && OUTFITS[k].price));
+  const spots = LEVELS.slice(0, READY).flatMap((l, n) => l.chests ? [n] : []); if (!loot.length || !spots.length) return;
+  const n = any(spots), [own, k] = any(loot); save.stash = { lvl: n, at: any(LEVELS[n].chests), own, k }; store(); // at = a tile, or in a level made of parts, which of its spots.
+}
+const HINTS = [
+  'Swipe to turn. Walls stop you, but turning back means a long fall.',
+  'Pick a lane. Slimes keep hopping while you stand at a wall, so wait for a gap.',
+  'The gate needs a key. Pick it up on the way.',
+  'Banded tiles hold for one crossing, then fall on the second.',
+  'Ice carries you onward until something stops you.',
+  'The green plate raises the sunken bridge.',
+  '', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
+
+/* ---------- sound ---------- */
+let ac, menu = false;
+function tone(f, f2, len, type = 'square', vol = .06, wait = 0) {
+  if (!save.sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime + wait, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + len);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  } catch (e) {}
+}
+const chord = (ns, gap = .08) => ns.forEach((n, i) => tone(n, n, .22, 'triangle', .1, i * gap));
+const SFX = {
+  step: () => save.steps && tone(190, 110, .08, 'triangle', .12), fall: () => { if (save.steps) tone(95, 38, .4, 'sawtooth', .05, .1); buzz(12); }, crack: () => tone(320, 120, .1),
+  coin: () => chord([1175, 1568], .04), splat: () => { tone(260, 60, .3, 'sawtooth', .08); buzz(60); }, gem: () => chord([880, 1318], .06), key: () => chord([660, 880, 990], .06), gate: () => tone(140, 60, .3, 'square', .08),
+  plate: () => tone(70, 160, .5, 'sawtooth', .07), warp: () => tone(300, 1400, .3, 'sine', .1), slide: () => tone(900, 700, .1, 'sine', .04),
+  blink: () => tone(500, 1600, .2, 'sine', .1), conjure: () => chord([330, 494, 659]), exit: () => chord([523, 659, 784, 1046], .1),
+  lose: () => { tone(520, 40, 1.7, 'triangle', .11); buzz([40, 40, 90]); }, no: () => tone(120, 100, .07), rewind: () => tone(900, 220, .4, 'triangle', .1),
+};
+const buzz = p => { try { save.buzz && navigator.userActivation?.hasBeenActive && navigator.vibrate?.(p); } catch (e) {} };
+
+/* ---------- dungeon ambience: a minute of dripping water that loops without a seam, made in code ---------- */
+const LOOP = 60, TAIL = 5, RATE = 22050;
+let caveGain = null, caveMaking = false;
+async function caveLoop() {
+  let s = 77; const r = (a = 0, b = 1) => a + (b - a) * ((s = s * 16807 % 2147483647) / 2147483647);
+  const render = async build => { const c = new OfflineAudioContext(2, (LOOP + TAIL) * RATE, RATE); build(c); return c.startRendering(); };
+  const noise = (c, len, shape = () => 1) => { const b = c.createBuffer(2, len * RATE, RATE); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = r(-1, 1) * shape(i / d.length); } return b; };
+  // Hollow air moving through stone.
+  const air = await render(c => {
+    const hiss = noise(c, LOOP + TAIL);
+    for (const [type, f, q, vol, speed] of [['lowpass', 130, .7, .16, .05], ['bandpass', 310, 5, .05, .083]]) {
+      const n = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), og = c.createGain();
+      n.buffer = hiss; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = vol; o.frequency.value = speed; og.gain.value = vol * .45;
+      o.connect(og).connect(g.gain); n.connect(fl).connect(g).connect(c.destination); n.start(); o.start();
+    }
+  });
+  // Drops landing in shallow water: a short rising blip, then a long stone echo.
+  const drips = await render(c => {
+    const echo = c.createConvolver(), wet = c.createGain(), dry = c.createGain(), soft = c.createBiquadFilter();
+    echo.buffer = noise(c, 3.4, k => Math.exp(-k * 7)); soft.type = 'lowpass'; soft.frequency.value = 2600; wet.gain.value = .85; dry.gain.value = .5;
+    dry.connect(c.destination); echo.connect(soft).connect(wet).connect(c.destination);
+    const drop = (t, f, vol, pan) => {
+      const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(), len = r(.05, .1);
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * r(1.5, 2.1), t + len);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+      p.pan.value = pan; o.connect(g).connect(p); p.connect(dry); p.connect(echo); o.start(t); o.stop(t + len + .02);
+    };
+    // Three steady leaks at different distances, plus the odd stray drop.
+    for (const [every, f, vol, pan] of [[3.3, 820, .34, -.45], [5.1, 1240, .22, .55], [7.7, 560, .28, .1]]) for (let t = r(.2, every); t < LOOP; t += every * r(.75, 1.3)) { drop(t, f * r(.94, 1.07), vol * r(.7, 1), pan); if (r() < .3) drop(t + r(.11, .2), f * r(1.2, 1.5), vol * .4, pan); }
+    for (let i = 0; i < 12; i++) drop(r(0, LOOP), r(700, 2000), r(.05, .13), r(-.9, .9));
+  });
+  // Air crossfades into itself; echoes that run past the end carry on over the start.
+  const b = ac.createBuffer(2, LOOP * RATE, RATE);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch), a = air.getChannelData(ch), w = drips.getChannelData(ch), n = TAIL * RATE;
+    for (let i = 0; i < d.length; i++) { const k = i / n; d[i] = i < n ? a[i] * Math.sqrt(k) + a[i + d.length] * Math.sqrt(1 - k) + w[i] + w[i + d.length] : a[i] + w[i]; }
+  }
+  return b;
+}
+// Browsers only allow sound after a touch or key press, so this is called from those as well as on every load.
+function ambience() {
+  if (!ac && navigator.userActivation?.hasBeenActive && save.sound) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  if (!ac) return;
+  if (ac.state === 'suspended' && save.sound && !document.hidden) ac.resume().catch(() => {});
+  if (caveGain) { const v = caveGain.gain.value; caveGain.gain.cancelScheduledValues(ac.currentTime); caveGain.gain.setValueAtTime(v, ac.currentTime); caveGain.gain.setTargetAtTime(save.sound && lvl >= 0 ? 2 : 0, ac.currentTime, save.sound ? .7 : .05); return; }
+  if (caveMaking || !save.sound) return; // Made while he is still at home, so it is ready when a level starts.
+  caveMaking = true;
+  caveLoop().then(b => { const n = ac.createBufferSource(); caveGain = ac.createGain(); caveGain.gain.value = 0; n.buffer = b; n.loop = true; n.connect(caveGain).connect(ac.destination); n.start(); ambience(); }).catch(() => {});
+}
+for (const e of ['pointerup', 'keydown']) addEventListener(e, () => ambience());
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ambience(); });
+
+/* ---------- scene ---------- */
+const rend = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+rend.outputEncoding = T.sRGBEncoding; rend.shadowMap.enabled = true; rend.shadowMap.type = T.PCFSoftShadowMap;
+// Things darken with depth below the floor as well as with distance, so whatever falls fades into the abyss.
+T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z + max( 0.0, - ( modelMatrix * vec4( transformed, 1.0 ) ).y - 0.6 ) * 0.6;\n#endif';
+const scene = new T.Scene(), ABYSS = 0x040405, DEPTH = 46; // DEPTH = how far things drop before they are removed.
+scene.background = new T.Color(ABYSS); scene.fog = new T.Fog(ABYSS, 14, 40);
+const cam = new T.PerspectiveCamera(34, 1, 1, 160);
+scene.add(new T.HemisphereLight(0xe4e6ea, 0x3a3b3e, .5));
+const sun = new T.DirectionalLight(0xfff6ea, .62);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 11, bottom: -9, near: 1, far: 36 });
+scene.add(sun, sun.target);
+const lamp = new T.PointLight(0xff9d4a, .35, 5); scene.add(lamp);
+
+// Everything is plain flat colour. SLAB is the thickness of a floor tile; walls are three of them stacked.
+const SLAB = .3;
+const mat = (o) => new T.MeshLambertMaterial(o), lin = c => new T.Color(c).convertSRGBToLinear(), col = (c, glow) => mat(glow ? { color: lin(c), emissive: lin(c), emissiveIntensity: glow } : { color: lin(c) });
+const M = { stone: col(0xa4a7ac), tough: col(0x8b8f96), ice: col(0xb5d3de), wall: mat({ color: lin(0x4e5055), vertexColors: true }), post: col(0x4e5055), gate: col(0x6f4e31),
+  gem: col(0xe8203f, .3), key: col(0xffc83d, .3), plate: col(0x48c774, .4), warp: col(0x57d9ff, .7), portal: col(0xd9c58a, .7), shut: col(0x2a2b2e), iron: col(0x39423f), flame: col(0xd98a45, .7),
+  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), decor: mat({ color: 0xffffff, vertexColors: true }) };
+const unit = new T.BoxGeometry(1, 1, 1);
+// A wall is three stacked floor slabs around a dark core, merged into one shape so a long maze stays quick to draw.
+const wallGeo = new T.BufferGeometry();
+{
+  const pos = [], nor = [], tint = [], idx = [];
+  const add = (w, h, y, c) => { const b = unit.clone().scale(w, h, w).translate(0, y, 0), at = pos.length / 3; pos.push(...b.attributes.position.array); nor.push(...b.attributes.normal.array); for (let i = 0; i < 24; i++) tint.push(c, c, c); idx.push(...[...b.index.array].map(i => i + at)); };
+  for (let n = 0; n < 3; n++) add(.95, SLAB - .04, SLAB * (n - .5) + .02, 1);
+  add(.94, SLAB * 3 - .06, SLAB / 2, .08);
+  for (const [k, v] of [['position', pos], ['normal', nor], ['color', tint]]) wallGeo.setAttribute(k, new T.Float32BufferAttribute(v, 3));
+  wallGeo.setIndex(idx);
+}
+// Greenery for the hall, each piece merged into one shape: [w, h, d, x, y, z, colour] per box.
+const merge = list => {
+  const pos = [], nor = [], tint = [], idx = [], g = new T.BufferGeometry();
+  for (const [w, h, d, x, y, z, c] of list) { const b = unit.clone().scale(w, h, d).translate(x, y, z), at = pos.length / 3, q = lin(c); pos.push(...b.attributes.position.array); nor.push(...b.attributes.normal.array); for (let i = 0; i < 24; i++) tint.push(q.r, q.g, q.b); idx.push(...[...b.index.array].map(i => i + at)); }
+  for (const [k, v] of [['position', pos], ['normal', nor], ['color', tint]]) g.setAttribute(k, new T.Float32BufferAttribute(v, 3));
+  g.setIndex(idx); return g;
+};
+const LEAF = 0x5f9a3f, LIGHT = 0x86bf4d, DEEP = 0x3b7036;
+const GREENS = {
+  wall: [ // Tops of the walls are .6 above the floor.
+    [[.8, .06, .7, 0, .62, 0, LEAF], [.4, .05, .3, .15, .67, .1, LIGHT], [.12, .5, .05, -.25, .37, .49, LEAF], [.1, .3, .05, .1, .47, .49, DEEP]],
+    [[.1, .62, .05, -.3, .31, .49, DEEP], [.1, .4, .05, 0, .42, .49, LEAF], [.1, .55, .05, .28, .35, .49, LIGHT], [.8, .06, .2, 0, .62, .38, LEAF], [.05, .5, .1, .49, .37, -.1, LEAF]],
+    [[.5, .3, .46, -.05, .74, 0, DEEP], [.34, .22, .34, .14, .84, .08, LEAF], [.22, .16, .22, -.18, .94, -.04, LIGHT], [.09, .09, .09, .2, .99, .14, 0xf3ecd2], [.09, .09, .09, -.16, .92, .16, 0xf3ecd2]],
+    [[.95, .05, .95, 0, .615, 0, LEAF], [.3, .05, .4, -.2, .66, -.1, LIGHT]],
+  ].map(merge),
+  floor: [
+    [[.05, .16, .05, -.36, .08, -.34, LIGHT], [.05, .22, .05, -.3, .11, -.39, LEAF], [.05, .13, .05, -.4, .06, -.27, LEAF]],
+    [[.22, .03, .18, .34, .015, .32, LEAF], [.05, .14, .05, .38, .07, .38, LIGHT]],
+    [[.04, .14, .04, .36, .07, -.36, LEAF], [.1, .06, .1, .36, .16, -.36, 0xf3ecd2]],
+  ].map(merge),
+};
+function box(parent, m, w, h, d, x = 0, y = 0, z = 0, shade = true) {
+  const b = new T.Mesh(unit, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = shade; b.receiveShadow = true; parent.add(b); return b;
+}
+
+/* ---------- wizard ---------- */
+const wiz = new T.Group(), body = new T.Group(); wiz.add(body); scene.add(wiz);
+const robeM = col(0xf1f1ee), robeD = col(0xc4c6ca), staffM = col(0x6ff0d0, .4);
+const hood = new T.Group(), hat = new T.Group(), tops = { sprout: new T.Group(), crown: new T.Group(), slime: new T.Group() }; // tops sit on the hood
+{
+  const skin = col(0xf0b98d), white = col(0xf7f3e6), dark = col(0x2a1a12), wood = col(0x7d5532);
+  box(body, dark, .16, .1, .22, -.12, .05, .03); box(body, dark, .16, .1, .22, .12, .05, .03);
+  box(body, robeM, .54, .24, .44, 0, .2); box(body, robeM, .44, .26, .36, 0, .44);
+  box(body, robeD, .14, .3, .2, -.3, .42, .04); box(body, robeD, .14, .3, .2, .3, .42, .04);
+  box(body, skin, .12, .09, .14, -.3, .24, .06); box(body, skin, .12, .09, .14, .3, .24, .06);
+  box(body, skin, .38, .28, .34, 0, .68); box(body, dark, .06, .07, .02, -.09, .7, .175); box(body, dark, .06, .07, .02, .09, .7, .175);
+  box(body, skin, .09, .08, .08, 0, .64, .2);
+  box(body, white, .34, .12, .1, 0, .56, .17); box(body, white, .22, .12, .09, 0, .45, .19);
+  body.add(hood, hat, ...Object.values(tops)); hat.position.y = .82; for (const k in tops) tops[k].position.set(0, .91, -.02);
+  const leaf = col(0x86bf4d), petal = col(0xf3ecd2), rose = col(0xd8486f), { sprout, crown, slime } = tops;
+  box(sprout, leaf, .05, .16, .05, 0, .08); box(sprout, leaf, .16, .05, .1, .09, .17); box(sprout, leaf, .14, .05, .1, -.08, .13);
+  box(crown, leaf, .54, .06, .5, 0, 0); for (const [x, z, m] of [[-.2, .22, petal], [0, .24, rose], [.2, .22, petal], [-.25, 0, rose], [.25, 0, rose], [-.18, -.22, petal], [.18, -.22, petal]]) box(crown, m, .12, .12, .12, x, .06, z);
+  box(slime, M.slime, .3, .17, .27, 0, .085); box(slime, M.slimeTop, .21, .07, .18, 0, .2); for (const x of [-.065, .065]) box(slime, M.eye, .05, .07, .02, x, .11, .14, false);
+  box(hood, robeM, .48, .1, .44, 0, .86, -.02); box(hood, robeM, .48, .34, .12, 0, .68, -.18); box(hood, robeM, .07, .34, .36, -.21, .68, -.02); box(hood, robeM, .07, .34, .36, .21, .68, -.02); box(hood, robeD, .2, .1, .14, 0, .8, -.27);
+  box(hat, robeD, .68, .06, .62, 0, .03); box(hat, robeM, .42, .2, .38, 0, .16); box(hat, robeM, .3, .16, .28, .02, .34, -.02); box(hat, robeM, .19, .14, .18, .07, .47, -.05); box(hat, robeD, .12, .1, .12, .15, .54, -.08);
+  box(body, wood, .07, .5, .07, .44, .52, .1).name = 'staff'; box(body, staffM, .16, .16, .16, .44, .84, .1).name = 'orb';
+}
+const orb = body.getObjectByName('orb'), staff = body.getObjectByName('staff');
+
+/* ---------- board ---------- */
+let board = new T.Group(), tiles = [], items = [], slimes = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
+scene.add(board);
+const X = i => i % S.w - (S.w - 1) / 2, Z = i => Math.floor(i / S.w) - (S.h - 1);
+const anims = [], bits = [];
+// Runs fn(0..1) over a time and resolves when finished.
+const tween = (ms, fn, wait = 0, exact) => new Promise(ok => anims.push({ t: -wait, ms: still && !exact ? Math.min(ms, 90) : ms, fn, ok }));
+const inOut = k => k * k * (3 - 2 * k), out = k => 1 - (1 - k) ** 3;
+
+function wandMesh(k) {
+  const o = new T.Group(); if (k < 0) return o; // No wand yet.
+  const r = new T.Group(), m = col(WANDS[k].col, .35); o.add(r);
+  r.rotation.z = .3; box(r, M.gate, .08, .6, .08, 0, -.05); box(r, M.iron, .11, .1, .11, 0, -.3); box(r, M.key, .11, .05, .11, 0, .23);
+  if (k === 0) box(r, m, .2, .2, .2, 0, .37).rotation.set(Math.PI / 4, 0, .615);
+  if (k === 1) { box(r, m, .24, .12, .24, 0, .32); box(r, m, .15, .12, .15, 0, .44); }
+  if (k === 2) { box(r, m, .22, .08, .22, 0, .3); box(r, m, .08, .1, .08, 0, .39); box(r, m, .22, .08, .22, 0, .48); }
+  if (k === 3) for (const x of [-.12, 0, .12]) box(r, m, .08, .26 - Math.abs(x), .08, x, .4);
+  return o;
+}
+function robeMesh(g, a, b) { box(g, a, .5, .3, .24, 0, -.12); box(g, a, .36, .24, .22, 0, .12); box(g, b, .16, .26, .2, -.27, .08); box(g, b, .16, .26, .2, .27, .08); return g; }
+function chestMesh(g) {
+  const lid = new T.Group(); lid.name = 'lid'; lid.position.set(0, .4, -.24);
+  box(g, M.gate, .8, .4, .5, 0, .2); box(g, M.iron, .84, .06, .54, 0, .05); g.add(lid);
+  box(lid, M.gate, .8, .18, .5, 0, .09, .24); for (const x of [-.32, .32]) { box(lid, M.iron, .08, .2, .53, x, .1, .24); box(g, M.iron, .08, .4, .53, x, .2); }
+  box(lid, M.key, .14, .16, .06, 0, .02, .51); return g;
+}
+// The same tile always gets the same greenery.
+function grow(g, i, kind, odds) {
+  if (!theme.decor) return; const h = Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= odds) return;
+  const m = new T.Mesh(any2(GREENS[kind], h >>> 8), M.decor); m.receiveShadow = true; g.add(m);
+}
+const any2 = (a, n) => a[n % a.length];
+function slimeMesh(i) {
+  const g = new T.Group(), b = new T.Group(); g.position.set(X(i), 0, Z(i)); g.add(b); g.userData.b = b;
+  box(b, M.slime, .66, .34, .6, 0, .17); box(b, M.slimeTop, .48, .14, .42, 0, .4);
+  for (const x of [-.14, .14]) box(b, M.eye, .1, .13, .03, x, .24, .31, false);
+  return g;
+}
+// The shop: a counter with a striped awning and a coin turning above it.
+function stallMesh(g) {
+  box(g, M.gate, .86, .42, .5, 0, .21); box(g, M.post, .94, .06, .6, 0, .45);
+  for (const x of [-.4, .4]) for (const z of [-.22, .22]) box(g, M.gate, .07, .7, .07, x, .8, z);
+  for (let n = 0; n < 5; n++) box(g, n % 2 ? M.awning : M.gem, .2, .08, .74, -.4 + n * .2, 1.16, 0);
+  const s = new T.Group(); s.position.y = 1.55; s.userData.spin = 1.4; box(s, M.coin, .26, .34, .07); box(s, M.coin, .34, .2, .07); box(s, M.gate, .07, .16, .09); g.add(s);
+}
+function tileMesh(c, i) {
+  const g = new T.Group(); g.position.set(X(i), 0, Z(i)); g.userData.c = c;
+  if (c === '#') {
+    const w = new T.Mesh(wallGeo, M.wall); w.castShadow = w.receiveShadow = true; g.add(w); grow(g, i, 'wall', 34);
+    return g;
+  }
+  const kind = c === '=' ? 'tough' : c === 'i' ? 'ice' : 'stone';
+  const base = box(g, M[kind], .95, SLAB, .95, 0, -SLAB / 2); base.name = 'base'; if (c === '.') grow(g, i, 'floor', 40);
+  if (c === 'b') { g.position.y = -1.5; }
+  if (c === 'G') { const d = box(g, M.gate, .92, .95, .24, 0, .47); d.name = 'gate'; }
+  if (c === 'p') { box(g, M.iron, .66, .05, .66, 0, .02); box(g, M.plate, .5, .1, .5, 0, .06).name = 'plate'; }
+  if (c === 'a') { const r = new T.Group(); r.name = 'warp'; for (const [w, d, x, z] of [[.7, .1, 0, .3], [.7, .1, 0, -.3], [.1, .5, .3, 0], [.1, .5, -.3, 0]]) box(r, M.warp, w, .05, d, x, .03, z, false); box(r, M.warp, .2, .2, .2, 0, .4, 0, false).userData.spin = 2; g.add(r); }
+  if (c === 'E') {
+    box(g, M.post, .2, 1.5, .3, -.42, .75, -.2); box(g, M.post, .2, 1.5, .3, .42, .75, -.2); box(g, M.post, 1.2, .26, .36, 0, 1.6, -.2);
+    const p = box(g, S.crossed >= S.need ? M.portal : M.shut, .64, 1.4, .06, 0, .74, -.26, false); p.name = 'door';
+    const bars = new T.Group(); bars.name = 'bars'; bars.visible = S.crossed < S.need; for (const x of [-.22, 0, .22]) box(bars, M.iron, .07, 1.4, .07, x, .74, -.14); box(bars, M.iron, .64, .07, .08, 0, .95, -.14); g.add(bars);
+  }
+  if (c === 'M') stallMesh(g);
+  if (c === 'W' || c === 'O') {
+    g.rotation.y = c === 'W' ? Math.PI / 2 : -Math.PI / 2; chestMesh(g);
+    const sign = c === 'W' ? wandMesh(save.wand) : new T.Group(); sign.name = 'sign'; sign.position.y = 1.15; sign.userData.spin = 1; sign.scale.setScalar(.8);
+    if (c === 'O') robeMesh(sign, robeM, robeD);
+    g.add(sign);
+  }
+  return g;
+}
+function itemMesh(k, i) {
+  const g = new T.Group(); g.position.set(X(i), .42, Z(i)); g.userData.spin = 1.4;
+  if (k === 'C') { chestMesh(g); g.position.y = 0; g.userData.spin = 0; g.scale.setScalar(.85); }
+  else if (k === 'o') { box(g, M.coin, .26, .34, .07); box(g, M.coin, .34, .2, .07); box(g, M.gate, .07, .16, .09); }
+  else if (k === '*') { const b = box(g, M.gem, .24, .24, .24); b.rotation.set(Math.PI / 4, 0, .615); }
+  else { box(g, M.key, .22, .22, .08, 0, .14); box(g, M.iron, .09, .09, .1, 0, .14); box(g, M.key, .07, .3, .07, 0, -.08); box(g, M.key, .14, .06, .07, .07, -.2); box(g, M.key, .1, .06, .07, .05, -.09); }
+  return g;
+}
+// Rows ahead rise as he gets near, and then stay for good. Only tiles he has walked on fall, so he can always come back for something he missed.
+const row = i => Math.floor(i / S.w); let top = 0, end = 0;
+function addRow(y, wait) {
+  for (let i = y * S.w; i < (y + 1) * S.w; i++) {
+    const made = [];
+    if (S.t[i] !== ' ') { board.add(tiles[i] = tileMesh(S.t[i], i)); made.push(tiles[i]); }
+    if (S.it[i]) { board.add(items[i] = itemMesh(S.it[i], i)); made.push(items[i]); }
+    S.mobs.forEach((m, n) => { if (m.i === i) { board.add(slimes[n] = slimeMesh(i)); made.push(slimes[n]); } });
+    if (wait === undefined) continue;
+    for (const m of made) { const h = m.position.y; m.position.y = h - 9; tween(420, k => m.position.y = h - 9 * (1 - out(k)), wait + (i % S.w) * 25); }
+  }
+}
+function build(rise) {
+  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = [];
+  const at = row(S.pos), seen = Math.min(S.h, at + BEHIND); end = S.h; top = S.safe ? 0 : Math.max(0, rise ? at - AHEAD : Math.min(top, at - AHEAD));
+  for (let y = end - 1; y >= top; y--) addRow(y, rise && (S.safe || y < seen) ? (seen - y) * 45 : undefined);
+}
+function reveal() {
+  if (S.safe) return;
+  const at = row(S.pos);
+  while (top > 0 && top > at - AHEAD) addRow(--top, 0);
+}
+// The abyss: soft sheets of mist far below, each deeper one dimmer, and dust hanging at every depth.
+const mist = [], DUST = 60, dust = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ color: 0x9aa0ab, size: .1, transparent: true, opacity: .3, depthWrite: false }));
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let s = 11; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) { const x = r() * 256, y = r() * 256, q = 22 + r() * 46; for (const a of [-256, 0, 256]) for (const b of [-256, 0, 256]) { const f = g.createRadialGradient(x + a, y + b, 0, x + a, y + b, q); f.addColorStop(0, 'rgba(255,255,255,.2)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(x + a - q, y + b - q, q * 2, q * 2); } }
+  [[-8, .6, 22, 0x8d99ab], [-18, .6, 28, 0x6c7688], [-32, .7, 36, 0x4f586a]].forEach(([y, opacity, size, color], n) => {
+    const map = new T.CanvasTexture(c); map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(1.6, 1.6); map.rotation = n;
+    const geo = new T.CircleGeometry(size, 40), tint = []; for (let i = 0; i < geo.attributes.position.count; i++) tint.push(1, 1, 1, i ? 0 : 1); geo.setAttribute('color', new T.Float32BufferAttribute(tint, 4));
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ map, color: lin(color), transparent: true, opacity, vertexColors: true, depthWrite: false, fog: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = y; m.renderOrder = -y; m.userData = { size, n }; mist.push(m); scene.add(m);
+  });
+  const p = []; for (let i = 0; i < DUST; i++) p.push(r() * 40, -1.5 - r() * 30, r() * 40); dust.userData.home = p; dust.geometry.setAttribute('position', new T.Float32BufferAttribute(p.slice(), 3)); dust.frustumCulled = false; scene.add(dust);
+}
+// Dresses the dungeon in a level's theme.
+const PLAIN = { stone: 0xa4a7ac, wall: 0x4e5055, post: 0x4e5055, abyss: ABYSS, mist: [0x8d99ab, 0x6c7688, 0x4f586a], dust: 0x9aa0ab, dustGlow: .3 };
+function paint(name) {
+  theme = { ...PLAIN, ...THEMES[name] };
+  for (const k of ['stone', 'wall', 'post']) M[k].color.copy(lin(theme[k]));
+  scene.background.set(theme.abyss); scene.fog.color.set(theme.abyss);
+  mist.forEach((m, n) => m.material.color.copy(lin(theme.mist[n]))); dust.material.color.set(theme.dust); dust.material.opacity = theme.dustGlow;
+}
+// Keeps the abyss centred under the camera while its mist and dust stay put in the world, which gives the sense of depth.
+function abyss(t) {
+  if (still) t = 0;
+  for (const m of mist) { const { size, n } = m.userData, a = .8 / size; m.position.x = look.x; m.position.z = look.z + m.position.y * .72; const x = m.position.x + t * (.5 - n * .12), z = m.position.z + t * .2, c = Math.cos(n), q = Math.sin(n); m.material.map.offset.set((x * c - z * q) * a, (-z * c - x * q) * a); }
+  const h = dust.userData.home, p = dust.geometry.attributes.position, wrap = (v, c) => c - 20 + (((v - c + 20) % 40) + 40) % 40;
+  for (let i = 0; i < DUST; i++) p.setXYZ(i, wrap(h[i * 3] + Math.sin(t * .2 + i) * .8, look.x), -1.5 - ((-h[i * 3 + 1] - 1.5 + t * .25) % 30), wrap(h[i * 3 + 2] + t * .1, look.z));
+  p.needsUpdate = true;
+}
+function burst(x, y, z, m, n = 8, up = 2.4) {
+  if (still) return;
+  for (let i = 0; i < n; i++) { const b = box(scene, m, .09, .09, .09, x + (Math.random() - .5) * .6, y, z + (Math.random() - .5) * .6, false); bits.push({ b, v: [(Math.random() - .5) * 2.4, Math.random() * up, (Math.random() - .5) * 2.4], t: 0 }); }
+}
+
+/* ---------- playing events from the rules ---------- */
+const face = dir => { const a = { up: Math.PI, down: 0, left: -Math.PI / 2, right: Math.PI / 2 }[dir]; let d = a - body.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const f = body.rotation.y; tween(110, k => body.rotation.y = f + d * k); };
+function hop(i, ms, h) {
+  const x = wiz.position.x, z = wiz.position.z, tx = X(i), tz = Z(i);
+  return tween(ms, k => { wiz.position.set(x + (tx - x) * k, Math.sin(k * Math.PI) * h, z + (tz - z) * k); const q = h ? Math.sin(k * Math.PI) * .12 : 0; body.scale.set(1 - q, 1 + q, 1 - q); }, 0, true);
+}
+function drop(i) {
+  const m = tiles[i]; tiles[i] = null; if (!m) return;
+  const x = m.position.x, z = m.position.z, a = Math.random() - .5, b = Math.random() - .5;
+  tween(170, k => { m.position.x = x + Math.sin(k * 40) * .035; }, 60).then(() => {
+    burst(x, -.3, z, M.stone, 6, .8);
+    tween(1900, k => { m.position.y = -DEPTH * k * k; m.rotation.set(a * k * 6, 0, b * k * 6); }, 0, true).then(() => board.remove(m));
+  });
+}
+// A chest in a chamber springs open as he steps onto it, and what was inside rises over his head.
+let loot = null, found = '';
+const shed = () => { if (loot) loot.parent.remove(loot); loot = null; };
+function spring(i) {
+  const m = items[i]; if (!m || S.it[i] === 'C' || !m.getObjectByName('lid')) return;
+  items[i] = null; tween(200, k => m.getObjectByName('lid').rotation.x = -1.7 * out(k)); tween(260, k => m.scale.setScalar(.85 * (1 - k) + .001), 150).then(() => board.remove(m));
+}
+function take(x, z) {
+  const f = save.stash; if (!f) return; const thing = (f.own === 'wands' ? WANDS : OUTFITS)[f.k], first = f.own === 'wands' && save.wand < 0;
+  if (!save[f.own].includes(f.k)) save[f.own] = [...save[f.own], f.k].sort((a, b) => a - b);
+  if (first) { save.wand = f.k; charge = 1; dress(); }
+  save.stash = null; store(); hide(); found = thing.name;
+  hist.forEach(s => s.it = s.it.map(c => c === 'C' ? '' : c)); // A rewind must not bring it back.
+  SFX.conjure(); burst(x, .6, z, M.key, 16, 3.4); shed();
+  const g = loot = f.own === 'wands' ? wandMesh(f.k) : robeMesh(new T.Group(), col(thing.robe), col(thing.shade)); wiz.add(g);
+  tween(1500, k => { g.position.y = 1.2 + out(Math.min(1, k * 3)) * .5; g.rotation.y = k * 7; g.scale.setScalar(k > .85 ? (1 - k) / .15 + .001 : 1.1); }, 0, true).then(() => g === loot && shed());
+  const t = `You found the ${thing.name}! ` + (first ? 'Tap it below to use it.' : 'It is waiting at the home base.'); say(t); tween(3500, () => {}, 0, true).then(() => $('hint').textContent === t && say(''));
+  hud();
+}
+// Slimes hop at the same moment as the wizard moves.
+function ooze(e) {
+  const ms = { slide: 95, blink: 240 }[e.how] || PACE;
+  slimes.forEach((g, n) => {
+    if (!g || !g.parent) return; const b = g.userData.b, x = g.position.x, tx = X(e.to[n]), go = tx !== x;
+    tween(ms, k => { g.position.x = x + (tx - x) * k; const a = Math.sin(k * Math.PI); b.position.y = go ? a * .26 : 0; b.scale.set(1 - a * .1, go ? 1 + a * .18 : 1 - a * .12, 1 - a * .1); }, 0, true);
+  });
+}
+// Coins are kept even if he falls, but only pay when he beats his best haul here, so running the same level again is no gold mine.
+function pay() { if (S.coins <= (save.best[lvl] || 0)) return; save.best[lvl] = S.coins; save.coins++; earned++; store(); }
+let earned = 0;
+async function play(ev) {
+  for (const e of ev) {
+    if (e.k === 'mobs') { ooze(e); continue; }
+    const x = X(e.i), z = Z(e.i);
+    if (e.k === 'step' || e.k === 'slide' || e.k === 'blink') spring(e.i);
+    if (e.k === 'chest') take(x, z);
+    if (e.k === 'fall') { drop(e.i); SFX.fall(); }
+    if (e.k === 'float') burst(x, .1, z, M.warp, 4, 1);
+    if (e.k === 'crack') { SFX.crack(); burst(x, .1, z, M.key, 6); board.remove(tiles[e.i]); board.add(tiles[e.i] = tileMesh('.', e.i)); }
+    if (e.k === 'step') { await hop(e.i, S.safe ? 140 : PACE, .12); SFX.step(); if (!S.safe) count(); }
+    if (e.k === 'slide') { SFX.slide(); await hop(e.i, 95, 0); count(); }
+    if (e.k === 'blink') { SFX.blink(); burst(wiz.position.x, .5, wiz.position.z, M.portal, 12); await hop(e.i, 240, .9); count(); burst(x, .4, z, M.portal, 12); }
+    if (e.k === 'coin') pay();
+    if (e.k === 'gem' || e.k === 'key' || e.k === 'coin') { SFX[e.k](); const m = items[e.i]; items[e.i] = null; if (m) tween(260, k => { m.position.y = .42 + k * 1.3; m.scale.setScalar(1 - k * .9); }).then(() => board.remove(m)); burst(x, .5, z, M[e.k], 9); }
+    if (e.k === 'gate') { SFX.gate(); const d = tiles[e.i] && tiles[e.i].getObjectByName('gate'); if (d) tween(260, k => d.position.y = .47 - k * 1.1).then(() => d.parent && d.parent.remove(d)); }
+    if (e.k === 'plate') {
+      SFX.plate(); const p = tiles[e.i].getObjectByName('plate'); if (p) p.position.y = .02;
+      e.up.forEach((j, n) => { const m = tiles[j]; m && tween(420, k => m.position.y = -1.5 * (1 - out(k)), n * 90); });
+    }
+    if (e.k === 'warp') { SFX.warp(); await tween(150, k => body.scale.setScalar(1 - k * .95)); wiz.position.set(x, 0, z); const r = tiles[e.i] && tiles[e.i].getObjectByName('warp'); if (r) r.visible = false; burst(x, .5, z, M.warp, 14); await tween(150, k => body.scale.setScalar(.05 + k * .95)); }
+    if (e.k === 'conjure') { SFX.conjure(); if (tiles[e.i]) board.remove(tiles[e.i]); const m = tiles[e.i] = tileMesh('.', e.i); board.add(m); burst(x, .2, z, M.key, 12); await tween(260, k => m.scale.setScalar(.1 + .9 * out(k))); }
+    if (e.k === 'exit') { SFX.exit(); burst(x, .8, z, M.portal, 20, 4); await tween(520, k => { body.rotation.y += .35; body.scale.setScalar(1 - k * .96); body.position.y = k * .5; }); }
+  }
+  body.scale.setScalar(1);
+}
+
+/* ---------- flow ---------- */
+function place() { shed(); wiz.position.set(X(S.pos), 0, Z(S.pos)); wiz.visible = true; body.position.y = 0; body.scale.setScalar(1); body.rotation.set(0, Math.PI, 0); }
+function dress() { const o = OUTFITS[save.outfit]; robeM.color.copy(lin(o.robe)); robeD.color.copy(lin(o.shade)); hat.visible = !!o.hat; hood.visible = !o.hat; for (const k in tops) tops[k].visible = o.top === k; orb.visible = staff.visible = save.wand >= 0; if (save.wand >= 0) { const r = lin(WANDS[save.wand].col); staffM.color.copy(r); staffM.emissive.copy(r); } }
+let fresh = true, run = 0; // Changes whenever a new board loads, so late animations can tell they are stale.
+async function load(n, state) {
+  const me = ++run; lvl = n; anims.length = 0; hist = []; aim = false; over = false; want = null; heading = null; mode = 'enter'; wake = null; charge = n < 0 || state || save.wand < 0 ? 0 : 1; found = ''; earned = 0; $('panel').hidden = true;
+  const L = n < 0 ? { map: HOME, chests: [] } : WR.layout(LEVELS[n], Math.random);
+  S = state || WR.parse(L.map, n < 0, n < 0 ? 0 : LEVELS[n].need);
+  if (!state && save.stash && save.stash.lvl === n) { const at = save.stash.at, [x, y] = Array.isArray(at) ? at : L.chests[at]; S.it[y * S.w + x] = 'C'; }
+  S.goal = n < 0 ? 0 : LEVELS[n].parts ? S.h - 2 : LEVELS[n].tiles || S.need; paint(n < 0 ? '' : LEVELS[n].theme);
+  place(); build(true); dress(); hud(); ambience(); fresh = true;
+  say(n < 0 ? 'Swipe left for wands, right for outfits, down for the shop, up to leave' : '');
+  body.position.y = 6;
+  await tween(320, k => body.position.y = 6 * (1 - k * k), Math.min(500, S.h * 30)); if (me !== run) return;
+  body.position.y = 0; burst(wiz.position.x, .05, wiz.position.z, M.stone, 8); SFX.step();
+  rest(); if (want) { const d = want.dir; want = null; steer(d); }
+}
+// mode: enter (dropping in), ready (waiting for the first swipe), run, blocked (stopped by a wall until the next swipe).
+let wake = null, mode = 'enter', heading = null, want = null;
+function rest() { mode = 'ready'; heading = null; hud(); snap(); }
+const attempt = dir => aim ? (save.wand === 0 ? WR.blink : WR.conjure)(S, dir) : WR.move(S, dir);
+function steer(dir) {
+  if (menu || over || chest || !$('panel').hidden) return;
+  if (mode !== 'ready') { want = { dir, ttl: 2 }; if (wake) { const w = wake; wake = null; w(); } return; }
+  if (chestAt(dir)) { face(dir); return openChest(chestAt(dir)); }
+  if (!attempt(dir)) { SFX.no(); face(dir); say(aim ? (save.wand === 0 ? 'Nowhere to land there' : 'That only works on a wall or gap') : sealed(dir) ? doorNote() : 'No floor that way'); return; }
+  say(lvl >= 0 && !hist.length ? HINTS[lvl] : ''); heading = dir; mode = 'run'; hud(); go(run);
+}
+const sealed = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return n >= 0 && S.t[n] === 'E' && S.crossed < S.need; };
+const doorNote = () => { const n = S.need - S.crossed; return `The door is sealed. Cross ${n} more tile${n === 1 ? '' : 's'}.`; };
+// Where lanes differ in length, progress is counted in rows climbed instead of tiles crossed.
+const lanes = () => lvl >= 0 && !!LEVELS[lvl].parts;
+const far = () => lanes() ? S.h - 2 - row(S.pos) : S.crossed;
+const farText = () => lanes() ? `You climbed ${far()} of ${S.goal} rows.` : `You crossed ${S.crossed} of ${S.goal} tiles.`;
+// The run itself: keep heading the same way, and turn at the first tile where the last swipe is possible.
+async function go(me) {
+  let tried = false; // True once he has stopped here, so a second useless swipe makes a sound.
+  while (me === run) {
+    let r = null; const back = want && heading && WR.DIRS[want.dir].every((v, i) => v === -WR.DIRS[heading][i]) ? want.dir : null;
+    if (want) { r = attempt(want.dir); if (r) { heading = want.dir; want = null; } else if (--want.ttl <= 0) want = null; }
+    // Swiping back the way he came sends him into the gap his own steps left behind.
+    if (!r && back && !aim && !S.safe && S.t[WR.at(S, S.pos, WR.DIRS[back])] === ' ') { face(back); return fall(me, back); }
+    const wand = !!r && aim;
+    if (!r) r = WR.move(S, heading);
+    if (!r) {
+      if (S.safe) { const c = chestAt(heading); rest(); if (c) openChest(c); return; }
+      if (want === null && tried) SFX.no();
+      mode = 'blocked'; want = null; tried = true; hud(); snap();
+      if (sealed(heading)) say(doorNote());
+      else if (!WR.moves(S).length) say(wandHelps() ? `Dead end. Use your ${WANDS[save.wand].name.toLowerCase()}, or turn back and fall.` : 'Dead end. The only way is back, and down.');
+      if (S.mobs.length) { // The slimes don't wait for him.
+        while (me === run && !want) { const w = WR.wait(S); S = w.s; ooze(w.ev[0]); await tween(PACE, () => {}, 0, true); if (me !== run) return; if (S.dead) return fall(me, null, true); }
+      } else await new Promise(ok => wake = ok);
+      continue;
+    }
+    if (wand) { charge = 0; aim = false; }
+    tried = false; hist.push(S); S = r.s; mode = 'run'; face(heading); hud();
+    reveal(); await play(r.ev); if (me !== run) return;
+    if (S.dead) return fall(me, null, true);
+    snap();
+    if (S.won) return win();
+  }
+}
+function count() {
+  hud(); if (S.crossed === 9) say(''); const e = S.t.indexOf('E'), g = tiles[e], d = g && g.getObjectByName('door');
+  if (d && d.material === M.shut && S.crossed >= S.need) { d.material = M.portal; g.getObjectByName('bars').visible = false; burst(X(e), .8, Z(e), M.portal, 14); SFX.plate(); say('The door is open'); }
+}
+/* ---------- chests: a square with a picture on the left, details on the right, scrolled up and down ---------- */
+let chest = null;
+const CHESTS = { W: { title: 'Wands', all: WANDS, key: 'wand', own: 'wands' }, O: { title: 'Outfits', all: OUTFITS, key: 'outfit', own: 'outfits' }, M: { title: 'Shop', all: OUTFITS, key: 'outfit', own: 'outfits' } };
+// The chests show only what he owns, the shop everything that has a price.
+const stock = c => c === 'M' ? OUTFITS.flatMap((o, k) => o.price ? [k] : []) : save[CHESTS[c].own];
+let page = 0; // Which one of them is showing.
+// Draws a small model once and returns it as a picture.
+function photo(obj, zoom, y) {
+  const s = new T.Scene(), c = new T.PerspectiveCamera(30, .8, .1, 20), l = new T.DirectionalLight(0xffffff, .7);
+  s.background = new T.Color(0x2c2d30); l.position.set(2, 4, 4); s.add(new T.HemisphereLight(0xffffff, 0x555555, .55), l, obj); c.position.set(.9 * zoom, y + .5 * zoom, 2.6 * zoom); c.lookAt(0, y, 0);
+  rend.setPixelRatio(1); rend.setSize(320, 400, false); rend.render(s, c); const u = rend.domElement.toDataURL(); W = 0; return u;
+}
+function photos() {
+  WANDS.forEach((w, k) => w.pic = photo(wandMesh(k), .85, .08));
+  const was = save.outfit, home = wiz.parent, rot = body.rotation.y; wiz.position.set(0, 0, 0); body.rotation.y = 0;
+  OUTFITS.forEach((o, k) => { save.outfit = k; dress(); o.pic = photo(wiz, 1.05, o.hat ? .66 : o.top ? .58 : .5); }); save.outfit = was; dress(); body.rotation.y = rot; home.add(wiz);
+}
+function openChest(c) {
+  if (!stock(c).length) { SFX.no(); want = null; return say('No wands yet. Look for a chest in the dungeon.'); }
+  const C = CHESTS[c], i = S.t.indexOf(c), lid = tiles[i].getObjectByName('lid'), all = stock(c); chest = c; want = null;
+  if (lid) tween(260, k => lid.rotation.x = -1.7 * out(k)); SFX.key(); say('');
+  $('cTitle').textContent = C.title;
+  $('cList').innerHTML = all.map(k => [C.all[k], k]).map(([o, k]) => `<article><img src="${o.pic}" alt=""><div><h3>${o.name}</h3><p>${o.info}</p>${c === 'M' ? `<button class="buy" data-k="${k}"></button>` : ''}</div></article>`).join('');
+  if (c === 'M') price();
+  document.body.classList.add('shop'); $('chest').hidden = false; $('cList').scrollTop = Math.max(0, c === 'M' ? all.findIndex(k => !save.outfits.includes(k)) : all.indexOf(save[C.key])) * $('cList').clientHeight; picked(); $('cDone').focus({ preventScroll: true });
+}
+function picked() {
+  const C = CHESTS[chest], own = stock(chest), n = own.length, i = page = Math.max(0, Math.min(n - 1, Math.round($('cList').scrollTop / $('cList').clientHeight)));
+  $('cAt').textContent = `${i + 1} of ${n}`; $('cUp').disabled = i === 0; $('cDown').disabled = i === n - 1;
+  if (chest !== 'M' && save[C.key] !== own[i]) { // In the shop he only changes when a button is pressed.
+    save[C.key] = own[i]; store(); dress(); tone(520, 700, .06, 'triangle', .08); }
+}
+const flip = d => $('cList').scrollTo({ top: (page + d) * $('cList').clientHeight, behavior: still ? 'auto' : 'smooth' });
+// Shop buttons: buy, then wear.
+const coinText = n => `${n} coin${n === 1 ? '' : 's'}`;
+function price() {
+  $('cTitle').textContent = `Shop, ${coinText(save.coins)}`;
+  $('cList').querySelectorAll('.buy').forEach(b => {
+    const k = +b.dataset.k, short = OUTFITS[k].price - save.coins, own = save.outfits.includes(k);
+    b.textContent = own ? (save.outfit === k ? 'Wearing' : 'Wear') : short > 0 ? `${coinText(short)} short` : `Buy for ${OUTFITS[k].price}`;
+    b.disabled = own ? save.outfit === k : short > 0; b.classList.toggle('own', own);
+  });
+}
+function buy(k) {
+  const o = OUTFITS[k];
+  if (!save.outfits.includes(k)) {
+    if (save.coins < o.price) return;
+    save.coins -= o.price; save.outfits = [...save.outfits, k].sort((a, b) => a - b); SFX.conjure();
+  } else tone(520, 700, .06, 'triangle', .08);
+  save.outfit = k; store(); dress(); price(); hud(); $('cDone').focus({ preventScroll: true });
+}
+$('cList').addEventListener('click', e => { const b = e.target.closest('.buy'); if (b && chest === 'M') buy(+b.dataset.k); });
+function closeChest() {
+  picked();
+  const C = CHESTS[chest], i = S.t.indexOf(chest), g = tiles[i], lid = g.getObjectByName('lid'); if (lid) tween(220, k => lid.rotation.x = -1.7 * (1 - k)); SFX.gate();
+  if (chest === 'W') { const old = g.getObjectByName('sign'), n = wandMesh(save.wand); n.name = 'sign'; n.position.copy(old.position); n.scale.copy(old.scale); n.userData.spin = 1; g.remove(old); g.add(n); }
+  chest = null; $('chest').hidden = true; document.body.classList.remove('shop'); say(C.all[save[C.key]].name + (C.key === 'wand' ? ' equipped. One use per run.' : ' on.'));
+}
+$('cList').addEventListener('scroll', () => chest && picked()); $('cUp').onclick = () => flip(-1); $('cDown').onclick = () => flip(1); $('cDone').onclick = closeChest;
+const chestAt = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return S.safe && n >= 0 && 'WOM'.includes(S.t[n]) ? S.t[n] : null; };
+
+function wandHelps() {
+  if (!charge) return false;
+  if (save.wand === 2) return hist.length > 0;
+  return save.wand < 2 && Object.keys(WR.DIRS).some(d => (save.wand === 0 ? WR.blink : WR.conjure)(S, d));
+}
+async function fall(me, dir, hit) {
+  over = true; hud(); say(''); if (hit) { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, M.slime, 16, 3); }
+  if (dir) { // He runs off the edge himself, and the tile he left goes too.
+    const d = WR.DIRS[dir], x = wiz.position.x, z = wiz.position.z;
+    await tween(PACE * .8, k => wiz.position.set(x + d[0] * k, Math.sin(k * Math.PI) * .12, z + d[1] * k), 0, true); if (me !== run) return;
+  }
+  drop(S.pos); SFX.lose();
+  const head = new T.Vector3();
+  await new Promise(ok => {
+    const a = { t: -90, ms: 9000, ok, fn: () => {
+      const q = a.t / 1000; wiz.position.y = -13 * q * q; body.rotation.x = q * 2.2; body.rotation.z = q * .9;
+      head.copy(wiz.position); head.y += 1.6; head.project(cam); if (head.y < -1) a.ms = a.t; // Fully below the bottom edge.
+    } };
+    anims.push(a);
+  }); if (me !== run) return;
+  wiz.visible = false;
+  panel('Game over', null, `${hit ? 'A slime knocked you down. ' : dir ? 'There is no going back. ' : ''}${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1));
+}
+function win() {
+  over = true; wiz.visible = false;
+  if (S.safe) {
+    if (save.pick < READY) return load(save.pick);
+    load(-1).then(() => say('That chamber is still sealed. Pick another below.')); return;
+  }
+  const n = lvl; save.gems[n] = Math.max(save.gems[n] || 0, S.gems); store();
+  panel('Chamber cleared', S.gems, `You crossed ${S.crossed} tiles. ` + (S.gems === 3 ? 'A perfect run.' : 'Some forks hide a gem.') + purse() + news(), 'Return to base', () => load(-1), 'Run it again', () => load(n));
+}
+const purse = () => S.coins ? ` Coins: ${S.coins}${earned === S.coins ? '' : `, ${earned} new`}.` : '';
+const news = () => found ? ` You keep the ${found}.` : '';
+function panel(title, gems, text, a, fa, b, fb) {
+  $('pTitle').textContent = title; $('pText').textContent = text; $('pGems').hidden = gems === null;
+  $('pGems').innerHTML = [0, 1, 2].map(i => `<i class="${i < gems ? 'on' : ''}"></i>`).join('');
+  $('pMain').textContent = a; $('pMain').onclick = fa; $('pAlt').textContent = b; $('pAlt').onclick = fb; $('panel').hidden = false; $('pMain').focus({ preventScroll: true });
+}
+const say = t => { $('hint').textContent = t; };
+function hud() {
+  const home = lvl < 0, r = WANDS[save.wand], P = LEVELS[save.pick], brief = !home && mode !== 'run' && mode !== 'blocked' && !hist.length && !over;
+  $('name').textContent = home ? 'Wizard Run' : LEVELS[lvl].name;
+  $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
+  $('tally').hidden = home || brief; $('tally').classList.toggle('open', far() >= S.goal); $('done').textContent = far(); $('goal').textContent = ' / ' + S.goal;
+  $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = lanes() ? 'Rows to climb' : 'Tiles to cross';
+  $('briefText').textContent = lanes() ? 'Lanes split and rejoin, and change every run. Dodge the slimes. Swipe up to start.' : "The path appears as you run. Watch for dead ends: you can't turn back. Swipe up to start.";
+  $('retry').hidden = $('home').hidden = home; $('picker').hidden = !home;
+  $('pickName').textContent = `${save.pick + 1}. ${P.name}`; $('pickInfo').textContent = save.pick >= READY ? 'Still sealed' : (P.parts ? `${P.parts.flat().length - 2} rows to climb` : `${P.tiles} tiles to cross`) + (save.gems[save.pick] === undefined ? '' : `, best ${save.gems[save.pick]} of 3 gems`);
+  $('prev').disabled = save.pick === 0; $('next').disabled = save.pick >= LEVELS.length - 1;
+  $('wand').hidden = home || brief || over || !r; $('wand').disabled = !charge || over; $('wand').classList.toggle('aim', aim);
+  if (r) $('wandName').textContent = aim ? 'Cancel' : r.name; if (r) $('wandInfo').textContent = aim ? r.aim : charge ? r.info : 'Used on this run';
+}
+function useWand() {
+  if (menu || over || !charge || mode === 'enter' || lvl < 0) return;
+  if (save.wand < 2) { aim = !aim; want = null; return hud(); }
+  if (save.wand === 2) {
+    if (!hist.length) return say('Nothing to rewind yet');
+    run++; anims.length = 0; want = null; wake = null; const back = Math.min(3, hist.length); S = hist[hist.length - back]; hist.length -= back; charge = 0; SFX.rewind(); build(false); place(); mode = 'ready'; heading = null; burst(wiz.position.x, .5, wiz.position.z, M.key, 14); say('Swipe to run on');
+  } else { charge = 0; S = WR.clone(S); S.feather = 3; SFX.conjure(); burst(wiz.position.x, .3, wiz.position.z, M.warp, 14); say('The next three tiles will hold'); }
+  hud(); snap();
+}
+
+/* ---------- input ---------- */
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (menu) { if (k === 'Escape') setMenu(false); return; }
+  if (chest) { if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); flip(k === 'ArrowUp' ? -1 : 1); } else if (k === 'Escape') closeChest(); return; }
+  if (KEYS[k]) { e.preventDefault(); if (!e.repeat) steer(KEYS[k]); }
+  else if (k === 'r' && lvl >= 0) load(lvl); else if (k === 'e' && lvl >= 0) useWand();
+});
+let from = null; const cv = $('view');
+const toDir = (x, y) => Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
+// The paths run diagonally on screen, so a swipe counts whether it goes straight up or along the path: each direction is aimed halfway between the two.
+function swipeDir(x, y) {
+  const a = VIEW.turn * Math.PI / 180, q = Math.sin(VIEW.tilt * Math.PI / 180), unit = (u, v) => { const l = Math.hypot(u, v); return [u / l, v / l]; };
+  const [ux, uy] = unit(Math.sin(a), -Math.cos(a) * q), [rx, ry] = unit(Math.cos(a), Math.sin(a) * q), up = unit(ux, uy - 1), right = unit(rx + 1, ry);
+  const u = x * up[0] + y * up[1], v = x * right[0] + y * right[1];
+  return Math.abs(v) > Math.abs(u) ? (v > 0 ? 'right' : 'left') : (u > 0 ? 'up' : 'down');
+}
+cv.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, done: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+cv.addEventListener('pointermove', e => { if (!from || from.done) return; const x = e.clientX - from.x, y = e.clientY - from.y; if (Math.hypot(x, y) > 26) { from.done = true; steer(swipeDir(x, y)); } });
+cv.addEventListener('pointerup', e => {
+  if (from && !from.done) { // A tap: step toward the tapped spot on the floor.
+    const ray = new T.Raycaster(), p = new T.Vector3(); ray.setFromCamera(new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
+    if (ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), p)) {
+      const c = S.safe && mode === 'ready' && ['W', 'O', 'M'].find(c => { const i = S.t.indexOf(c); return Math.hypot(p.x - X(i), p.z - Z(i)) < .9; });
+      if (c && !chest) { from = null; return openChest(c); }
+      const x = p.x - wiz.position.x, z = p.z - wiz.position.z; if (Math.max(Math.abs(x), Math.abs(z)) > .5) steer(toDir(x, z)); }
+  }
+  from = null;
+});
+cv.addEventListener('pointercancel', () => from = null);
+$('retry').onclick = () => load(lvl); $('home').onclick = () => load(-1); $('wand').onclick = useWand;
+// The menu. The game stands still while it is open.
+const canBuzz = 'vibrate' in navigator;
+function switches() {
+  for (const [id, key] of [['setSound', 'sound'], ['setSteps', 'steps'], ['setBuzz', 'buzz']]) $(id).setAttribute('aria-checked', save[key] && (key !== 'buzz' || canBuzz));
+  $('setSteps').disabled = !save.sound; $('setBuzz').disabled = !canBuzz; if (!canBuzz) $('setBuzzInfo').textContent = 'Not available on this device';
+}
+function setMenu(on) { menu = on; from = null; $('menuBox').hidden = !on; if (on) { switches(); $('menuDone').textContent = lvl >= 0 && !over ? 'Resume' : 'Done'; $('setSound').focus({ preventScroll: true }); } }
+const flick = (id, key, demo) => $(id).onclick = () => { save[key] = !save[key]; store(); switches(); ambience(); if (save[key]) demo(); };
+flick('setSound', 'sound', () => SFX.gem()); flick('setSteps', 'steps', () => SFX.step()); flick('setBuzz', 'buzz', () => buzz(60));
+$('menu').onclick = () => setMenu(true); $('menuDone').onclick = () => setMenu(false); $('menuBox').onclick = e => { if (e.target === $('menuBox')) setMenu(false); };
+$('prev').onclick = () => { save.pick--; store(); hud(); }; $('next').onclick = () => { save.pick++; store(); hud(); };
+document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => b.id !== 'pMain' && b.id !== 'menu' && !b.role && b.blur()));
+
+/* ---------- frame loop ---------- */
+const look = new T.Vector3(); let lastT = 0, zoom = 0, W = 0, H = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = menu ? 0 : Math.min(50, now - lastT); lastT = now;
+  if (W !== innerWidth || H !== innerHeight) { W = innerWidth; H = innerHeight; rend.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); rend.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); fresh = true; }
+  for (const a of anims.slice()) { a.t += dt; if (a.t < 0) continue; const k = Math.min(1, a.t / a.ms); a.fn(k); if (k === 1) { const n = anims.indexOf(a); if (n >= 0) anims.splice(n, 1); a.ok(); } }
+  for (let i = bits.length; i--;) { const p = bits[i]; p.t += dt; const s = dt / 1000; p.v[1] -= 9 * s; p.b.position.x += p.v[0] * s; p.b.position.y += p.v[1] * s; p.b.position.z += p.v[2] * s; p.b.scale.setScalar(Math.max(.001, .09 * (1 - p.t / 700))); if (p.t > 700) { scene.remove(p.b); bits.splice(i, 1); } }
+  const t = now / 1000;
+  if (!still) {
+    const wob = o => { const u = o.userData; if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
+    board.traverse(wob); orb.rotation.y = t * 1.5;
+    if (mode === 'ready' || mode === 'blocked') body.scale.y = 1 + Math.sin(t * 3) * .015;
+  }
+  // The camera frames the board's full width, and follows the wizard along its length.
+  const half = Math.tan(cam.fov * Math.PI / 360), wide = (S.w + (S.safe ? 3 : 1.8)) / 2 / (half * cam.aspect), dist = Math.max(lvl < 0 ? 15 : 14, Math.min(31, wide + 1.5)) / SCALE;
+  const tilt = VIEW.tilt * Math.PI / 180, turn = VIEW.turn * Math.PI / 180, ty = Math.max(0, wiz.position.y);
+  const goal = S.safe ? new T.Vector3(0, -.3, -(S.h - 1) / 2 + .9) : new T.Vector3(wiz.position.x - Math.sin(turn) * VIEW.lead, ty * .2 - .3, wiz.position.z - Math.cos(turn) * VIEW.lead);
+  const cutTo = fresh; if (fresh) { look.copy(goal); fresh = false; } else look.lerp(goal, 1 - Math.exp(-dt / 220));
+  zoom = zoom && !cutTo ? zoom + (dist - zoom) * (1 - Math.exp(-dt / 260)) : dist;
+  cam.position.set(look.x + zoom * Math.cos(tilt) * Math.sin(turn), look.y + zoom * Math.sin(tilt), look.z + zoom * Math.cos(tilt) * Math.cos(turn)); cam.lookAt(look);
+  abyss(t); scene.fog.near = dist + 3; scene.fog.far = dist + 62;
+  sun.target.position.copy(look); sun.position.set(look.x - 6, 13, look.z + 5); lamp.position.set(wiz.position.x + .3, 1.3, wiz.position.z + .3);
+  rend.render(scene, cam);
+}
+// Keeps a run going when a new version of the page is published.
+function snap() { try { window.claude?.hot?.snapshot(() => ({ lvl, S })); } catch (e) {} }
+const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], ...d.S } : null); requestAnimationFrame(frame); };
+photos(); hide();
+window.WizardRun = { caveLoop, get cave() { return caveGain && { on: ac.state, level: caveGain.gain.value }; }, load, VIEW, swipeDir, get chest() { return chest; }, steer, useWand, rend, scene, cam, get state() { return { lvl, S, mode, over, save }; } };
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}

@@ -1,0 +1,20 @@
+# Wizard Run
+
+Blocky 2.5D dungeon puzzler. The wizard never stops running, each tile he walks on falls (walls and other floor stay), and the way ahead rises as he gets near. Chambers 1 and 2 are open for now (READY in game.js; PACE sets the speed).
+
+Wands and extra outfits are found, not given. One random chamber holds a chest at one of its `chests` spots, and opening it hides the next.
+
+- `node tools/serve.js` then open http://localhost:5178
+- `levels.js` holds the maps. The characters are explained at the top of `core.js`.
+- Chamber 2, Overgrown Hall, is made of `parts` that are mirrored at random on every run. Slimes hop one tile per beat, also while the wizard stands at a wall. Coins buy outfits at the shop in the home base: any entry in OUTFITS (game.js) with a `price` is sold there and never found in chests.
+- `node tools/check.js` proves every level can be finished with all gems (`tools/lanes.js` does the levels made of parts). Run it after editing a map.
+- `node tools/generate.js` replaces ALL levels, including the hand-made first one, with newly generated ones (about 20 seconds).
+- `node tools/long.js 150 8 7 --write` rebuilds chamber 1 (tiles, seed, most turns; try other seeds for other layouts).
+- `core.js` rules, `game.js` graphics, input and flow, `style.css` interface.
+
+## Android app
+
+The folder above this one is an Android Studio project that shows this game in a full-screen WebView (`app/src/main/java/com/wizardrun/game/MainActivity.java`). It packages these files directly, so edit the game here and press Run.
+
+- `gradlew assembleDebug` builds `app/build/outputs/apk/debug/app-debug.apk`.
+- Back pauses a run, closes menus, and leaves the app from the home base. It works by clicking buttons by `id`, so keep `BACK` in `MainActivity` in step with `index.html`.
