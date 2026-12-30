@@ -647,7 +647,7 @@ function showLevel() {
   b.style.cssText = `--bricks:${bricks(th.wall)};--stone:${css(th.wall)};--deep:${css(th.wall, .5)};--lit:${css(th.stone)};--dark:${css(th.abyss)}`;
   b.classList.toggle('shut', shut); $('lGrow').innerHTML = GROWTHS[th.decor] || '';
   $('lPic').src = l.pic; $('lName').textContent = `${n + 1}. ${l.name}`;
-  $('lInfo').textContent = shut ? 'Still sealed' : l.parts ? `${l.parts.flat().length - 2} rows to climb` : `${l.tiles} tiles to cross`;
+  $('lInfo').textContent = shut ? 'Still sealed' : l.parts ? `${l.parts.flat().length - 2} tiles to cross` : `${l.tiles} tiles to cross`;
   $('lGems').innerHTML = shut ? '' : [0, 1, 2].map(i => `<i class="${i < (best || 0) ? 'on' : ''}"></i>`).join(''); $('lGems').setAttribute('aria-label', shut ? '' : `Best run: ${best || 0} of 3 gems`);
   $('prev').disabled = n === 0; $('next').disabled = n >= LEVELS.length - 1; $('lGo').disabled = shut; $('lGo').textContent = shut ? 'Sealed' : 'Enter';
   (shut ? $('lBack') : $('lGo')).focus({ preventScroll: true });
@@ -740,7 +740,7 @@ function hud() {
   $('name').textContent = home ? 'Wizard Run' : LEVELS[lvl].name;
   $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
   $('tally').hidden = home || brief; $('tally').classList.toggle('open', far() >= S.goal); $('done').textContent = far(); $('goal').textContent = ' / ' + S.goal;
-  $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = lanes() ? 'Rows to climb' : 'Tiles to cross';
+  $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = 'Tiles to cross';
   $('briefText').textContent = lanes() ? 'Lanes change every run. ' + LEVELS[lvl].tip + ' Swipe up to start.' : "The path comes out of the dark as you run. Watch for dead ends: you can't turn back. Swipe up to start.";
   $('retry').hidden = $('home').hidden = home; document.body.classList.toggle('base', home);
 
