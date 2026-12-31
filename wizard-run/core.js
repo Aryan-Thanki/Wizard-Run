@@ -86,7 +86,7 @@
   // A skeleton keeps time whatever he does, and is gone once the floor over its grave has fallen.
   function graves(s, b, ev) {
     if (!s.graves.length) return;
-    for (const m of s.graves) { if (s.t[m.i] === ' ') m.gone = true; if (!m.gone && m.i === b && stage(s, m) === 2) { s.dead = true; s.by = 'skeleton'; } }
+    for (const m of s.graves) { if (s.t[m.i] === ' ') m.gone = true; if (!s.dead && !m.gone && m.i === b && stage(s, m) === 2) { s.dead = true; s.by = 'skeleton'; } }
     ev.push({ k: 'graves', i: b, c: s.graves.map(m => stage(s, m)) });
   }
   // Sliding is quicker than a beat, so between beats he can only run into what is already there.
@@ -120,11 +120,11 @@
     const from = s.mobs.map(m => m.i);
     for (const m of s.mobs) {
       if (m.gone) continue;
-      if (m.i === b && m.i + m.d === a) { s.dead = true; continue; } // They ran into each other.
+      if (m.i === b && m.i + m.d === a) { s.dead = true; s.by = 'slime'; continue; } // They ran into each other.
       if (!ok(m, m.d)) m.d = -m.d;
-      if (m.i === b && m.i + m.d === a) { s.dead = true; continue; }
+      if (m.i === b && m.i + m.d === a) { s.dead = true; s.by = 'slime'; continue; }
       if (ok(m, m.d)) m.i += m.d;
-      if (m.i === b) s.dead = true;
+      if (m.i === b) { s.dead = true; s.by = 'slime'; }
     }
     ev.push({ k: 'mobs', i: b, how, from, to: s.mobs.map(m => m.i) });
   }

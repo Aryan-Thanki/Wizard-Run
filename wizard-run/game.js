@@ -593,10 +593,12 @@ function steer(dir) {
 }
 const sealed = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return n >= 0 && S.t[n] === 'E' && S.crossed < S.need; };
 const doorNote = () => { const n = S.need - S.crossed; return `The door is sealed. Cross ${n} more tile${n === 1 ? '' : 's'}.`; };
-// Where lanes differ in length, progress is counted in rows climbed instead of tiles crossed.
+// Where lanes differ in length, progress is counted in tiles towards the door, not every tile he steps on.
 const lanes = () => lvl >= 0 && !!LEVELS[lvl].parts;
 const far = () => lanes() ? S.h - 2 - row(S.pos) : S.crossed;
-const farText = () => lanes() ? `You climbed ${far()} of ${S.goal} rows.` : `You crossed ${S.crossed} of ${S.goal} tiles.`;
+const farText = () => `You crossed ${far()} of ${S.goal} tiles.`;
+// Every way to die says what did it.
+const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' };
 // The run itself: keep heading the same way, and turn at the first tile where the last swipe is possible.
 async function go(me) {
   let tried = false; // True once he has stopped here, so a second useless swipe makes a sound.
@@ -766,7 +768,7 @@ function wandHelps() {
   return save.wand < 2 && Object.keys(WR.DIRS).some(d => CAST[save.wand](S, d));
 }
 async function fall(me, dir, hit) {
-  const by = hit && (S.by || 'slime');
+  const by = hit ? S.by : 'abyss';
   over = true; hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember }[by] || M.slime, 16, 3); }
   if (dir) { // He runs off the edge himself, and the tile he left goes too.
     const d = WR.DIRS[dir], x = wiz.position.x, z = wiz.position.z;
@@ -782,17 +784,18 @@ async function fall(me, dir, hit) {
     anims.push(a);
   }); if (me !== run) return;
   wiz.visible = false;
-  panel('Game over', null, `${hit ? { slime: 'A slime knocked you down. ', spider: 'A spider dropped on you. ', skeleton: 'A skeleton grabbed you. ', fire: 'A furnace burned you. ', iron: 'You stood on hot iron for too long. ', gap: 'The cracked floor gave way. ' }[by] : dir ? 'There is no going back. ' : ''}${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1));
+  panel('Game over', null, `${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1), DEATHS[by]);
 }
 function win() {
   over = true; wiz.visible = false;
   if (S.safe) return openLevels();
   const n = lvl; save.gems[n] = Math.max(save.gems[n] || 0, S.gems); store();
-  panel('Chamber cleared', S.gems, `You crossed ${S.crossed} tiles. ` + (S.gems === 3 ? 'A perfect run.' : 'Some forks hide a gem.') + purse() + news(), 'Return to base', () => load(-1), 'Run it again', () => load(n));
+  panel('Chamber cleared', S.gems, `You crossed ${lanes() ? far() : S.crossed} tiles. ` + (S.gems === 3 ? 'A perfect run.' : 'Some forks hide a gem.') + purse() + news(), 'Return to base', () => load(-1), 'Run it again', () => load(n));
 }
 const purse = () => S.coins ? ` Coins: ${S.coins}${earned === S.coins ? '' : `, ${earned} new`}.` : '';
 const news = () => found ? ` You keep the ${found}.` : '';
-function panel(title, gems, text, a, fa, b, fb) {
+function panel(title, gems, text, a, fa, b, fb, why = '') {
+  $('pWhy').textContent = why; $('pWhy').hidden = !why;
   $('pTitle').textContent = title; $('pText').textContent = text; $('pGems').hidden = gems === null;
   $('pGems').innerHTML = [0, 1, 2].map(i => `<i class="${i < gems ? 'on' : ''}"></i>`).join('');
   $('pMain').textContent = a; $('pMain').onclick = fa; $('pAlt').textContent = b; $('pAlt').onclick = fb; $('panel').hidden = false; $('pMain').focus({ preventScroll: true });

@@ -24,6 +24,7 @@ button:disabled{opacity:.3;cursor:default}
 b{font-weight:700;font-size:19px}
 #panel{position:fixed;inset:0;margin:auto;width:min(340px,calc(100% - 32px));height:max-content;background:#b9b9bb;color:#1b1b1d;border-radius:10px;box-shadow:0 8px 0 #0c0c0e,0 0 0 100vmax #0c0c0e99;padding:24px 20px;text-align:center}
 h2{font-size:32px;line-height:1.05}
+#pWhy{margin:12px 0 8px;font-size:21px;font-weight:700;line-height:1.25}
 #pGems{display:flex;justify-content:center;gap:22px;margin:18px 0 14px}
 #pGems i{width:26px;height:26px;transform:rotate(45deg);background:#8c8c8f}
 #pGems i.on{background:#b8323f;box-shadow:inset 7px 7px 0 #d9767c}
