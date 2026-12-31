@@ -1,4 +1,4 @@
-// Builds one long chamber: node tools/long.js <tiles> [seed] [most turns]. Prints it, and with --write puts it in levels.js as chamber 1.
+// Builds one long chamber: node tools/long.js <tiles> [seed] [most turns]. Prints it, and with --write puts it in levels.js as chamber 1. It makes no spikes: add those by hand afterwards.
 // Long straights joined by side corridors. Every corridor comes as a pair, one lower and one upper, of equal length:
 // either gets there with the same tiles and turns, but only one holds the gem. Everything else that branches off is a short dead end.
 const fs = require('fs'), path = require('path'), { analyse } = require('./solver.js');
@@ -46,6 +46,6 @@ if (Math.min(...turns) > TURNS || short !== N || !a.sol || a.sol.length !== N) {
 const wide = [...m.map(r => ' ' + r + ' '), ' '.repeat(W + 2)], floor = (x, y) => !' #'.includes((wide[y] || '')[x] || ' ');
 const walled = wide.map((r, y) => [...r].map((c, x) => c !== ' ' ? c : [-1, 0, 1].some(a => [-1, 0, 1].some(b => floor(x + a, y + b))) ? '#' : ' ').join(''));
 if (process.argv.includes('--write')) {
-  const f = path.join(__dirname, '../levels.js'), all = require(f); all[0] = { name: 'First steps', tiles: N, chests: L.chests, map: walled };
-  fs.writeFileSync(f, '// Chamber 1 comes from tools/long.js and chambers 2 to 6 are made by hand; the rest come from tools/generate.js, which overwrites this file.\n// tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run.\n// Run "node tools/check.js" after editing.\nvar LEVELS = ' + JSON.stringify(all, null, 2) + ';\nif (typeof module === "object") module.exports = LEVELS;\n');
+  const f = path.join(__dirname, '../levels.js'), all = require(f); all[0] = { name: 'First Cavern', tiles: N, chests: L.chests, map: walled };
+  fs.writeFileSync(f, '// Chamber 1 comes from tools/long.js, with its spikes added by hand, and chambers 2 to 6 are made by hand; the rest come from tools/generate.js, which overwrites this file.\n// tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run.\n// Run "node tools/check.js" after editing.\nvar LEVELS = ' + JSON.stringify(all, null, 2) + ';\nif (typeof module === "object") module.exports = LEVELS;\n');
 }

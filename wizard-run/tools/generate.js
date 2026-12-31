@@ -5,7 +5,7 @@ const ONE = process.argv[2]; let seed = 7 + 1000 * (+ONE || 0); const R = () => 
 const ri = n => Math.floor(R() * n), D = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 // name, width, length, path length, features, target = -log2(chance of a perfect run by random moves)
 const SPEC = [
-  ['First steps', 5, 7, 11, '', 4],
+  ['First Cavern', 5, 7, 11, '', 4],
   ['The long way', 5, 9, 17, '', 7],
   ['Locked in', 5, 9, 19, 'k', 9],
   ['Twice trodden', 5, 10, 22, '=', 10],

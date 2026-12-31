@@ -78,7 +78,7 @@ It is built with the Android Gradle Plugin 9.5.3 and the included Gradle 9.9.4 w
 | Command | What it does |
 | --- | --- |
 | `node wizard-run/tools/check.js` | Proves that every chamber can be finished with all its gems. Run it after editing a map. |
-| `node wizard-run/tools/long.js 150 8 7 --write` | Rebuilds chamber 1 from a tile count, a seed and a limit on turns. |
+| `node wizard-run/tools/long.js 150 8 7 --write` | Rebuilds chamber 1 from a tile count, a seed and a limit on turns. Its spikes are added by hand afterwards. |
 | `node wizard-run/tools/generate.js` | Generates new levels. **This replaces all of `levels.js`**, including the hand-made chamber. |
 
 There are more notes on editing the game in [wizard-run/README.md](wizard-run/README.md).

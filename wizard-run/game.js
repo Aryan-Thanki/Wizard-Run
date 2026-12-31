@@ -395,7 +395,7 @@ function reachOut(e) {
 // Spikes: nine holes that never close, so he can always see where they are. The points show for a beat before they shoot up.
 const POINT = [-.62, -.36, 0];
 function spikeMesh(m) {
-  const g = new T.Group(), b = new T.Group(), q = WR.stage(S, m); b.position.y = POINT[q]; b.visible = q > 0; g.userData.b = b; box(g, M.wet, .86, .012, .86, 0, .006, 0, false);
+  const g = new T.Group(), b = new T.Group(), q = WR.stage(S, m); b.position.y = POINT[q]; b.visible = q > 0; g.userData.b = b; box(g, theme.water ? M.wet : M.post, .86, .012, .86, 0, .006, 0, false);
   for (const x of [-.27, 0, .27]) for (const z of [-.27, 0, .27]) { box(g, M.spikeHole, .17, .012, .17, x, .014, z, false); box(b, M.spike, .11, .3, .11, x, .15, z); box(b, M.spike, .065, .16, .065, x, .37, z); box(b, M.gem, .03, .07, .03, x, .48, z, false); }
   g.add(b); return g;
 }
@@ -901,7 +901,7 @@ function hud() {
   $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
   $('tally').hidden = home || brief; $('tally').classList.toggle('open', far() >= S.goal); $('done').textContent = far(); $('goal').textContent = ' / ' + S.goal;
   $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = 'Tiles to cross';
-  $('briefText').textContent = lanes() ? LEVELS[lvl].tip + ' Swipe at a wall or gap to stop. Swipe up to start.' : "The path comes out of the dark as you run. Swipe at a wall to stop. Watch for dead ends: you can't turn back. Swipe up to start.";
+  $('briefText').textContent = lanes() ? LEVELS[lvl].tip + ' Swipe at a wall or gap to stop. Swipe up to start.' : "The path comes out of the dark as you run. Swipe at a wall to stop while spikes are up. Watch for dead ends: you can't turn back. Swipe up to start.";
   $('retry').hidden = $('home').hidden = home; document.body.classList.toggle('base', home);
 
   $('wand').hidden = home || brief || over || !r; $('wand').disabled = !charge || over; $('wand').classList.toggle('aim', aim);

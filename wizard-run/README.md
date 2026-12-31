@@ -14,7 +14,7 @@ Wands and extra outfits are found, not given. One random chamber holds a chest a
 - He can stop anywhere by swiping at a wall or gap beside him (`go` and `soon` in `game.js`). If the turn is on the very next tile the swipe counts as an early turn, unless a trap is waiting there (`risky` in `core.js`), when he stops short. `tools/lanes.js` never uses these extra stops, so a level it passes can be finished without them.
 - `node tools/check.js` proves every level can be finished with all gems (`tools/lanes.js` does the levels made of parts). Run it after editing a map.
 - `node tools/generate.js` replaces ALL levels, including the hand-made first one, with newly generated ones (about 20 seconds).
-- `node tools/long.js 150 8 7 --write` rebuilds chamber 1 (tiles, seed, most turns; try other seeds for other layouts).
+- `node tools/long.js 150 8 7 --write` rebuilds chamber 1 (tiles, seed, most turns; try other seeds for other layouts). It leaves out the spikes (`y` and `Y`), which are added to the map by hand. Every tile next to one needs a wall or gap beside it to stop at, and `tools/check.js` makes sure of that.
 - `core.js` rules, `game.js` graphics, input and flow, `style.css` interface.
 
 ## Android app
