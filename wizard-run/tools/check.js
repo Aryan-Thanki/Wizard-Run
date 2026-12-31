@@ -13,7 +13,7 @@ LEVELS.forEach((l, n) => !l.parts && (l.chests || []).forEach(([x, y]) => {
 // In a level made of parts the spots are marked c: moving the gem there must leave it within reach.
 LEVELS.forEach((l, n) => l.parts && l.parts.forEach((p, k) => {
   if (!p.join('').includes('c')) return;
-  const q = p.map(r => r.replace('*', '.').replace('c', '*')); let ok = true; for (let b = 0; b < 16; b++) ok = ok && !!lanes.solve(q, k === l.parts.length - 1, b).out(1); if (!ok) bad++;
+  const q = p.map(r => r.replace('*', '.').replace('c', '*')); let ok = true; for (let b = 0; b < 16; b++) ok = ok && !!lanes.solve(q, k === l.parts.length - 1, b, 0, false, l.open).out(1); if (!ok) bad++;
   console.log(ok ? 'ok ' : 'BAD', `chest spot in part ${k + 1} of chamber ${n + 1}`);
 }));
 process.exit(bad ? 1 : 0);

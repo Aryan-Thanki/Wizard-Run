@@ -6,7 +6,7 @@ let save = { open: 0, pick: 0, gems: {}, wand: -1, outfit: 0, wands: [], outfits
 try { save = { ...save, ...JSON.parse(localStorage.getItem('wizard-run') || '{}') }; if (save.v !== 4) { if (save.v !== 3) save.gems = {}; Object.assign(save, { wand: -1, outfit: 0, wands: [], outfits: [0], stash: null, v: 4 }); } } catch (e) {}
 if (save.pick >= LEVELS.length) save.pick = 0;
 const store = () => { try { localStorage.setItem('wizard-run', JSON.stringify(save)); } catch (e) {} };
-const READY = 5;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
+const READY = 6;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
 const SCALE = .75;    // Size of the dungeon on screen. Lower is further away.
 const VIEW = { tilt: 34, turn: 24, lead: 3.6 }; // Camera: degrees above the floor, degrees round to the right, and how far past the wizard it looks.
 const PACE = 267;     // Milliseconds per tile while running.
@@ -37,6 +37,7 @@ const THEMES = {
   cellar: { stone: 0x9c8cb4, wall: 0x54456c, post: 0x54456c, abyss: 0x07040c, mist: [0x8d7cab, 0x67578a, 0x483a66], dust: 0xe4dcf0, dustGlow: .45, decor: 'webs' },
   catacombs: { stone: 0x8996a8, ice: 0x7fd4f2, wall: 0x3f5672, post: 0x3f5672, abyss: 0x03070d, mist: [0x8fb4d6, 0x5f86ad, 0x3f5f85], dust: 0xf2faff, dustGlow: .8, decor: 'frost' },
   forge: { stone: 0x8f8580, wall: 0x643c33, post: 0x643c33, abyss: 0x0c0402, mist: [0xe0702a, 0xb04418, 0x7a2a10], dust: 0xffa548, dustGlow: .95, rise: true, decor: 'coals' }, // rise: its dust floats up, as embers do.
+  sea: { stone: 0x86aca4, wall: 0x2f6470, post: 0x2f6470, abyss: 0x02090d, mist: [0x3f9aa8, 0x2a7486, 0x1c5266], dust: 0xc8f4ff, dustGlow: .7, rise: true, water: 0x1c7f96, decor: 'reef' }, // water: the abyss is flooded, so whatever falls splashes.
 };
 const HOME = ['###E####', '#......#', '#......#', '#M.....#', '#......#', '#W.S..O#', '#......#', '#......#', '#......#', '########'];
 const SIGHT = 13, DIM = 6; // Rows in front of the wizard before it is pitch black, and how many of them the dark takes to close in.
@@ -55,7 +56,7 @@ const HINTS = [
   'Spiders drop when you line up with them. Wait at a wall, then run under as they climb.',
   'You can\'t turn on ice. Look where you will stop before you swipe.',
   'Belts turn you. Swipe while you ride to leave at the next stone.',
-  'The green plate raises the sunken bridge.',
+  'Spikes and tentacles keep time. Stop at a wall and count before you go.',
   'Banded tiles hold for one crossing, then fall on the second.', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
 
 /* ---------- sound ---------- */
@@ -78,6 +79,7 @@ const SFX = {
   plate: () => tone(70, 160, .5, 'sawtooth', .07), warp: () => tone(300, 1400, .3, 'sine', .1), slide: () => tone(900, 700, .1, 'sine', .04),
   rattle: () => [0, .05, .11].forEach((w, n) => tone(620 - n * 90, 300, .05, 'square', .022, w)),
   roar: () => { tone(70, 190, .5, 'sawtooth', .05); tone(110, 60, .7, 'sawtooth', .04, .12); }, sizzle: () => tone(2400, 900, .3, 'sawtooth', .025), belt: () => tone(210, 250, .07, 'square', .02),
+  squelch: () => { tone(120, 330, .22, 'sine', .09); tone(520, 180, .16, 'triangle', .03, .05); }, shing: () => tone(1300, 2100, .09, 'triangle', .035), wood: () => save.steps && tone(330, 210, .06, 'triangle', .13), splash: () => { tone(900, 180, .3, 'triangle', .05); tone(500, 90, .4, 'sine', .07, .05); }, flow: () => tone(420, 560, .09, 'sine', .035),
   web: () => tone(240, 150, .25, 'sine', .1), hiss: () => tone(1500, 500, .18, 'sawtooth', .03), thud: () => tone(130, 60, .16, 'triangle', .12), burn: () => { tone(180, 700, .35, 'sawtooth', .06); tone(90, 40, .5, 'sawtooth', .06, .05); }, crumble: () => tone(150, 70, .3, 'sawtooth', .035),
   blink: () => tone(500, 1600, .2, 'sine', .1), conjure: () => chord([330, 494, 659]), exit: () => chord([523, 659, 784, 1046], .1),
   lose: () => { tone(520, 40, 1.7, 'triangle', .11); buzz([40, 40, 90]); }, no: () => tone(120, 100, .07), rewind: () => tone(900, 220, .4, 'triangle', .1),
@@ -165,7 +167,7 @@ const SLAB = .3;
 const mat = (o) => new T.MeshLambertMaterial(o), lin = c => new T.Color(c).convertSRGBToLinear(), col = (c, glow) => mat(glow ? { color: lin(c), emissive: lin(c), emissiveIntensity: glow } : { color: lin(c) });
 const M = { stone: col(0xa4a7ac), tough: col(0x8b8f96), ice: col(0xb5d3de), wall: mat({ color: lin(0x4e5055), vertexColors: true }), post: col(0x4e5055), gate: col(0x6f4e31),
   gem: col(0xe8203f, .3), key: col(0xffc83d, .3), plate: col(0x48c774, .4), warp: col(0x57d9ff, .7), portal: col(0xd9c58a, .7), shut: col(0x2a2b2e), iron: col(0x39423f), flame: col(0xd98a45, .7),
-  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), belt: col(0x34302f), arrow: col(0xffb02e, .6), hot: col(0xff5a1c, .75), hotRim: col(0x4a2c26), ember: col(0xffd23f, .9), mouth: col(0x1a0c08), scorch: col(0x2a1c18), crackGap: col(0x2a2136), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
+  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), belt: col(0x34302f), arrow: col(0xffb02e, .6), hot: col(0xff5a1c, .75), hotRim: col(0x4a2c26), ember: col(0xffd23f, .9), mouth: col(0x1a0c08), scorch: col(0x2a1c18), plank: col(0x9a6b3f), plankDark: col(0x6b4527), rotten: col(0xc9682f, .3), limb: col(0xc23f78, .22), sucker: col(0xffc4d4, .25), spike: col(0xdfe8ea, .18), spikeHole: col(0x0c1c22), wet: col(0x2c5560), stream: col(0x2a9fd6, .35), foam: col(0xe2faff, .5), sea: col(0x1c7f96, .25), crackGap: col(0x2a2136), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
 const unit = new T.BoxGeometry(1, 1, 1);
 // A wall is three stacked floor slabs around a dark core, merged into one shape so a long maze stays quick to draw.
 const wallGeo = new T.BufferGeometry();
@@ -185,6 +187,7 @@ const merge = list => {
   g.setIndex(idx); return g;
 };
 const LEAF = 0x5f9a3f, LIGHT = 0x86bf4d, DEEP = 0x3b7036;
+const KELP = 0x3f8f5a, CORAL = 0xe8705f, SHELL = 0xf3dcc0, SAND = 0xcdb98a;
 const COAL = 0x1f1a1a, GLOW = 0xff7a22, IRON = 0x4a4b52, STEEL = 0x8d9098;
 const SNOW = 0xeef6fb, ICE = 0xa6e0f5, TOMB = 0x6d7f95;
 const WEB = 0xd9d1e6, BONE = 0xe6dfcf, WOOD = 0x7a5535, HOOP = 0x3a3448;
@@ -236,6 +239,18 @@ const DECOR = { green: {
     [[.2, .05, .07, .32, .025, .36, STEEL], [.07, .05, .16, .38, .025, .28, IRON]],
     [[.1, .06, .1, .36, .03, -.36, COAL], [.06, .05, .06, .26, .025, -.4, GLOW]],
   ].map(merge),
+}, reef: { // For the flooded level: coral, kelp, shells and barnacles.
+  wall: [
+    [[.12, .4, .12, -.1, .8, 0, CORAL], [.3, .1, .1, .05, .86, 0, CORAL], [.1, .26, .1, .2, 1, 0, CORAL], [.1, .24, .1, -.26, .84, .06, CORAL], [.16, .08, .08, -.2, .76, .06, CORAL], [.5, .05, .4, 0, .62, 0, SAND]],
+    [[.95, .05, .95, 0, .615, 0, KELP], [.1, .56, .05, -.28, .34, .49, KELP], [.1, .36, .05, -.08, .44, .49, 0x5fb36c], [.1, .48, .05, .16, .38, .49, KELP], [.1, .26, .05, .34, .49, .49, 0x5fb36c]],
+    [[.34, .16, .26, .05, .68, .05, SHELL], [.26, .1, .2, .05, .8, .02, SHELL], [.16, .08, .12, .05, .88, 0, 0xe9a58f], [.14, .1, .14, -.28, .65, .22, SHELL], [.5, .04, .5, -.1, .61, -.1, SAND]],
+    [[.12, .12, .1, -.28, .3, .49, SHELL], [.1, .1, .1, -.14, .42, .49, SHELL], [.09, .09, .08, -.32, .46, .49, SHELL], [.6, .05, .5, .1, .62, 0, KELP], [.08, .3, .08, .1, .76, 0, KELP], [.08, .44, .08, .24, .82, .1, 0x5fb36c], [.08, .22, .08, .3, .72, -.14, KELP]],
+  ].map(merge),
+  floor: [
+    [[.12, .05, .12, -.36, .025, -.36, SHELL], [.07, .04, .07, -.25, .02, -.4, 0xe9a58f]],
+    [[.22, .04, .07, .34, .02, .34, CORAL], [.07, .04, .22, .34, .02, .34, CORAL]],
+    [[.05, .2, .05, .38, .1, -.36, KELP], [.05, .13, .05, .3, .065, -.4, 0x5fb36c]],
+  ].map(merge),
 } };
 function box(parent, m, w, h, d, x = 0, y = 0, z = 0, shade = true) {
   const b = new T.Mesh(unit, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = shade; b.receiveShadow = true; parent.add(b); return b;
@@ -266,7 +281,7 @@ const hood = new T.Group(), hat = new T.Group(), tops = { sprout: new T.Group(),
 const orb = body.getObjectByName('orb'), staff = body.getObjectByName('staff');
 
 /* ---------- board ---------- */
-let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], jets = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
+let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], jets = [], arms = [], spikes = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
 scene.add(board);
 const X = i => i % S.w - (S.w - 1) / 2, Z = i => Math.floor(i / S.w) - (S.h - 1);
 const anims = [], bits = [];
@@ -354,6 +369,43 @@ function breathe(e) {
     fire.visible = true; tween(PACE * .5, k => { fire.scale.z = q > 1 ? .2 + .8 * out(k) : 1 - .8 * k; fire.visible = k < 1 || q > 1; }, 0, true);
   });
 }
+// How near something is to him, in tiles. Only what is near makes a sound.
+const away = i => Math.abs(i % S.w - S.pos % S.w) + Math.abs(row(i) - row(S.pos));
+// A tentacle: a dark hole in the open side of its wall, and an arm of blocks that uncoils out of it over the floor.
+const BITS = 11;
+function armMesh(m) {
+  const g = new T.Group(), a = new T.Group(), [dx, dz] = m.d; g.rotation.y = Math.atan2(dx, dz);
+  box(g, M.spikeHole, .66, .5, .04, 0, .3, .485, false); for (const [w, h, x, y] of [[.74, .08, 0, .57], [.74, .08, 0, .04], [.08, .5, -.36, .3], [.08, .5, .36, .3]]) box(g, M.wet, w, h, .08, x, y, .49, false);
+  for (let n = 0; n < BITS; n++) { const w = .42 - n * .026, b = new T.Group(); box(b, M.limb, w, w, 1); for (const x of [-.24, .24]) box(b, M.sucker, w * .34, .05, .5, x * w, w * .5, 0, false); a.add(b); }
+  g.add(a); g.userData.arm = a; a.userData.len = lengthOf(WR.reach(S, m)); sway(a, 0); return g;
+}
+const lengthOf = q => q < 0 ? 0 : q || .3;
+// Lays the arm's blocks out along its length, winding from side to side, with the tip curled up.
+function sway(a, t) {
+  const L = a.userData.len, s = L / BITS; a.visible = L > .02;
+  a.children.forEach((b, n) => { const f = (n + 1) / BITS; b.scale.z = 1; b.children[0].scale.z = s + .05; b.children[1].scale.z = b.children[2].scale.z = s * .5; b.position.set(Math.sin(t * 6 - n * .75 + a.id) * .16 * f * Math.min(1, L), .3 + Math.sin(t * 4 - n * .6) * .05 * f + (f > .7 ? (f - .7) * .9 : 0) * Math.min(1, L), .45 + s * (n + .5)); });
+}
+function reachOut(e) {
+  arms.forEach((g, n) => {
+    if (!g || !g.parent) return; const a = g.userData.arm, from = a.userData.len, to = lengthOf(e.c[n]); if (from === to) return;
+    if (e.c[n] === 0 && away(S.arms[n].i) < 8) SFX.squelch();
+    tween(PACE * .6, k => { a.userData.len = from + (to - from) * out(k); sway(a, k); }, 0, true);
+  });
+}
+// Spikes: nine holes that never close, so he can always see where they are. The points show for a beat before they shoot up.
+const POINT = [-.62, -.36, 0];
+function spikeMesh(m) {
+  const g = new T.Group(), b = new T.Group(), q = WR.stage(S, m); b.position.y = POINT[q]; b.visible = q > 0; g.userData.b = b; box(g, M.wet, .86, .012, .86, 0, .006, 0, false);
+  for (const x of [-.27, 0, .27]) for (const z of [-.27, 0, .27]) { box(g, M.spikeHole, .17, .012, .17, x, .014, z, false); box(b, M.spike, .11, .3, .11, x, .15, z); box(b, M.spike, .065, .16, .065, x, .37, z); box(b, M.gem, .03, .07, .03, x, .48, z, false); }
+  g.add(b); return g;
+}
+function stab(e) {
+  spikes.forEach((g, n) => {
+    if (!g || !g.parent) return; const b = g.userData.b, y = b.position.y, to = POINT[e.c[n]]; if (y === to) return;
+    if (e.c[n] === 2 && away(S.spikes[n].i) < 6) SFX.shing();
+    b.visible = true; tween(PACE * (to ? .5 : .3), k => { b.position.y = y + (to - y) * out(k); b.visible = k < 1 || to > POINT[0]; }, 0, true);
+  });
+}
 // A cobweb strung across a lane.
 function webMesh() {
   const g = new T.Group(); g.name = 'web';
@@ -368,27 +420,40 @@ function stallMesh(g) {
   for (let n = 0; n < 5; n++) box(g, n % 2 ? M.awning : M.gem, .2, .08, .74, -.4 + n * .2, 1.16, 0);
   const s = new T.Group(); s.position.y = 1.55; s.userData.spin = 1.4; box(s, M.coin, .26, .34, .07); box(s, M.coin, .34, .2, .07); box(s, M.gate, .07, .16, .09); g.add(s);
 }
+// Wet trails show how far a tentacle reaches.
+function slick(g) { for (const [w, d, x, z] of [[.5, .34, 0, .04], [.26, .56, .06, -.02], [.14, .14, -.32, -.26], [.12, .12, .34, .3]]) box(g, M.wet, w, .012, d, x, .008, z, false); for (const [x, z] of [[-.12, .1], [.14, -.1]]) box(g, M.limb, .09, .014, .09, x, .012, z, false); }
 function tileMesh(c, i) {
   const g = new T.Group(); g.position.set(X(i), 0, Z(i)); g.userData.c = c;
   if (c === '#') {
-    const w = new T.Mesh(wallGeo, M.wall), j = S.jets.findIndex(m => m.i === i); w.castShadow = w.receiveShadow = true; g.add(w); if (j < 0) grow(g, i, 'wall', 34); else g.add(jets[j] = jetMesh(S.jets[j]));
+    const w = new T.Mesh(wallGeo, M.wall), j = S.jets.findIndex(m => m.i === i), a = S.arms.findIndex(m => m.i === i && !m.gone); w.castShadow = w.receiveShadow = true; g.add(w); if (a >= 0) g.add(arms[a] = armMesh(S.arms[a])); if (j < 0) { if (a < 0) grow(g, i, 'wall', 34); } else g.add(jets[j] = jetMesh(S.jets[j]));
     return g;
   }
   const kind = c === '=' ? 'tough' : c === 'i' ? 'ice' : 'stone';
+  if (c === '-' || c === '|') { // A bridge: planks on two beams, standing on posts.
+    const b = new T.Group(); if (c === '-') b.rotation.y = Math.PI / 2; g.add(b);
+    for (let n = 0; n < 4; n++) box(b, (n + i) % 3 ? M.plank : M.plankDark, .86 + (n * 7 + i) % 3 * .05, .09, .21, 0, -.045, -.37 + n * .247);
+    for (const x of [-.32, .32]) { box(b, M.plankDark, .09, .1, 1, x, -.14, 0); if (i % 2 === 0 || row(i) % 2 === 0) box(b, M.plankDark, .1, 1.5, .1, x, -.9, 0); }
+    if (S.arms.some(m => m.r.includes(i))) slick(g); return g;
+  }
+  if (c === 'x' && theme.water) { // Rotten planks: snapped boards with a hole through the middle, and splinters in the air.
+    for (const [w, x, z, a] of [[.36, -.28, -.36, .12], [.3, .32, -.36, -.16], [.24, -.35, -.1, -.2], [.4, .26, .14, .18], [.3, -.3, .36, .1], [.26, .34, .38, -.1]]) box(g, M.rotten, w, .08, .18, x, -.06, z).rotation.set(0, a, a);
+    const s = new T.Group(); s.position.y = .8; s.userData.spin = .9; g.add(s); for (const [q, x, y, z] of [[.24, .2, 0, .06], [.2, -.16, .16, .14], [.22, -.08, -.14, -.2]]) box(s, M.rotten, q, .06, .08, x, y, z, false).rotation.set(x * 3, y * 4, y * 3); return g;
+  }
   // Cracked floor is loose pieces with the dark showing between them.
   if (c === 'x') { for (const [w, d, x, z, y, a] of [[.42, .36, -.24, -.27, -.05, .05], [.4, .5, .25, -.2, -.1, -.06], [.5, .3, -.2, .1, -.12, -.04], [.3, .26, .3, .24, -.04, .08], [.42, .16, -.14, .38, -.08, .05]]) box(g, M.cracked, w, .16, d, x, y - .04, z).rotation.set(a, a * 2, a);
     const s = new T.Group(); s.position.y = .85; s.userData.spin = .9; g.add(s); for (const [q, x, y, z] of [[.17, .2, 0, .06], [.13, -.16, .16, .14], [.15, -.08, -.14, -.2], [.1, .1, .3, -.1]]) box(s, M.cracked, q, q * .7, q, x, y, z, false).rotation.set(x * 4, 0, y * 3); // Chips in the air, so a wall in front can't hide it.
     return g; }
-  const belt = '<>^v'.includes(c), base = box(g, belt ? M.belt : c === 'h' ? M.hotRim : M[kind], .95, SLAB, .95, 0, -SLAB / 2); base.name = 'base'; if (c === 'w') g.add(webMesh());
+  const belt = '<>^v'.includes(c), base = box(g, belt ? theme.water ? M.stream : M.belt : c === 'h' ? M.hotRim : M[kind], .95, SLAB, .95, 0, -SLAB / 2); base.name = 'base'; if (c === 'w') g.add(webMesh());
   if (c === 'i') for (const [w, x, z] of [[.4, -.12, -.16], [.22, .16, -.02], [.3, .12, .26]]) box(g, M.glint, w, .012, .05, x, .004, z, false).rotation.y = .7; // Scratches that catch the light.
   if (belt) { // Arrows that run along it the way it goes.
     g.rotation.y = { '^': Math.PI, '<': -Math.PI / 2, '>': Math.PI / 2, v: 0 }[c]; const a = new T.Group(); a.userData.belt = true; g.add(a);
-    for (const x of [-.42, .42]) box(g, M.iron, .08, .05, .95, x, .02, 0, false);
-    for (const z of [-.24, .24]) for (const x of [-1, 1]) box(a, M.arrow, .3, .02, .09, x * .1, .012, z, false).rotation.y = x * .75;
+    for (const x of [-.42, .42]) box(g, theme.water ? M.stone : M.iron, .08, .05, .95, x, .02, 0, false);
+    for (const z of [-.24, .24]) for (const x of [-1, 1]) box(a, theme.water ? M.foam : M.arrow, .3, .02, .09, x * .1, .012, z, false).rotation.y = x * .75;
   }
   if (c === 'h') { box(g, M.hot, .78, .03, .78, 0, .005, 0, false); for (const x of [-.2, .06, .28]) box(g, M.ember, .05, .012, .6, x, .024, 0, false); }
   if (c === '.' && S.jets.some(m => m.r.includes(i))) { box(g, M.scorch, .7, .012, .7, 0, .004, 0, false); for (const [x, z] of [[-.2, .1], [.18, -.16], [.08, .24]]) box(g, M.hot, .08, .014, .08, x, .008, z, false); } // Scorched floor shows how far the fire reaches.
-  else if (c === '.' && !S.graves.some(m => m.i === i)) grow(g, i, 'floor', 40);
+  else if (c === '.' && S.arms.some(m => m.r.includes(i))) slick(g);
+  else if (c === '.' && ![...S.graves, ...S.spikes].some(m => m.i === i)) grow(g, i, 'floor', 40);
   if (c === 'b') { g.position.y = -1.5; }
   if (c === 'G') { const d = box(g, M.gate, .92, .95, .24, 0, .47); d.name = 'gate'; }
   if (c === 'p') { box(g, M.iron, .66, .05, .66, 0, .02); box(g, M.plate, .5, .1, .5, 0, .06).name = 'plate'; }
@@ -424,10 +489,11 @@ function addRow(y) {
     S.spiders.forEach((m, n) => { if (m.i === i && !m.gone) board.add(spiders[n] = spiderMesh(i, m)); });
     S.mobs.forEach((m, n) => { if (m.i === i && !m.gone) board.add(slimes[n] = slimeMesh(i)); });
     S.graves.forEach((m, n) => { if (m.i === i && !m.gone && tiles[i]) tiles[i].add(graves[n] = graveMesh(m)); });
+    S.spikes.forEach((m, n) => { if (m.i === i && tiles[i]) tiles[i].add(spikes[n] = spikeMesh(m)); });
   }
 }
 function build(keep) { // keep: a rewind, so rows already seen stay.
-  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = []; jets = [];
+  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = []; jets = []; arms = []; spikes = [];
   const at = row(S.pos) - AHEAD; end = S.h; top = S.safe ? 0 : Math.max(0, keep ? Math.min(top, at) : at);
   for (let y = end - 1; y >= top; y--) addRow(y);
 }
@@ -449,11 +515,22 @@ const mist = [], DUST = 60, dust = new T.Points(new T.BufferGeometry(), new T.Po
   });
   const p = []; for (let i = 0; i < DUST; i++) p.push(r() * 40, -1.5 - r() * 30, r() * 40); dust.userData.home = p; dust.geometry.setAttribute('position', new T.Float32BufferAttribute(p.slice(), 3)); dust.frustumCulled = false; scene.add(dust);
 }
+// Water over the abyss: one sheet that follows the camera, with a pattern of ripples that stays put in the world and drifts.
+const SEA = -1.1, TILE = 8; let water;
+{
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); let s = 5; const r = n => Math.floor((s = s * 16807 % 2147483647) / 2147483647 * n);
+  g.fillStyle = '#b4b4b4'; g.fillRect(0, 0, 128, 128);
+  for (let n = 0; n < 26; n++) { const x = r(32) * 4, y = r(32) * 4, w = 8 + r(5) * 4; g.fillStyle = n % 3 ? '#cfcfcf' : '#ffffff'; for (const a of [0, -128]) { g.fillRect(x + a, y, w, 2); g.fillRect(x + a + w, y + 2, 6, 2); g.fillRect(x + a - 6, y + 2, 6, 2); } }
+  const map = new T.CanvasTexture(c); map.wrapS = map.wrapT = T.RepeatWrapping; map.magFilter = T.NearestFilter; map.repeat.set(56 / TILE, 56 / TILE);
+  water = new T.Mesh(new T.PlaneGeometry(56, 56, 56, 56), new T.MeshBasicMaterial({ map, transparent: true, opacity: .84, depthWrite: false })); water.rotation.x = -Math.PI / 2; water.position.y = SEA; water.renderOrder = 60; water.visible = false; scene.add(water);
+}
+function splash(x, z) { if (theme.water) { SFX.splash(); burst(x, SEA + .1, z, M.foam, 9, 3.4); } }
 // Dresses the dungeon in a level's theme.
 const PLAIN = { stone: 0xa4a7ac, ice: 0xb5d3de, wall: 0x4e5055, post: 0x4e5055, abyss: ABYSS, mist: [0x8d99ab, 0x6c7688, 0x4f586a], dust: 0x9aa0ab, dustGlow: .3 };
 function paint(name) {
   theme = { ...PLAIN, ...THEMES[name] };
   for (const k of ['stone', 'ice', 'wall', 'post']) M[k].color.copy(lin(theme[k]));
+  water.visible = !!theme.water; if (theme.water) water.material.color.copy(lin(theme.water));
   scene.background.set(theme.abyss); scene.fog.color.set(theme.abyss);
   mist.forEach((m, n) => m.material.color.copy(lin(theme.mist[n]))); dust.material.color.set(theme.dust); dust.material.opacity = theme.dustGlow;
 }
@@ -461,6 +538,7 @@ function paint(name) {
 function abyss(t) {
   if (still) t = 0;
   for (const m of mist) { const { size, n } = m.userData, a = .8 / size; m.position.x = look.x; m.position.z = look.z + m.position.y * .72; const x = m.position.x + t * (.5 - n * .12), z = m.position.z + t * .2, c = Math.cos(n), q = Math.sin(n); m.material.map.offset.set((x * c - z * q) * a, (-z * c - x * q) * a); }
+  if (water.visible) { water.position.x = look.x; water.position.z = look.z - 8; water.material.map.offset.set((look.x + t * .25) / TILE, -(look.z - 8 + Math.sin(t * .5) * .3) / TILE); }
   const h = dust.userData.home, p = dust.geometry.attributes.position, wrap = (v, c) => c - 20 + (((v - c + 20) % 40) + 40) % 40;
   for (let i = 0; i < DUST; i++) p.setXYZ(i, wrap(h[i * 3] + Math.sin(t * .2 + i) * .8, look.x), -1.5 - (((-h[i * 3 + 1] - 1.5 + t * (theme.rise ? -.9 : .25)) % 30) + 30) % 30, wrap(h[i * 3 + 2] + t * .1, look.z));
   p.needsUpdate = true;
@@ -478,9 +556,9 @@ function hop(i, ms, h) {
 }
 function drop(i, now) { // now: without trembling first.
   const m = tiles[i]; tiles[i] = null; if (!m) return;
-  const x = m.position.x, z = m.position.z, a = Math.random() - .5, b = Math.random() - .5;
+  const x = m.position.x, z = m.position.z, a = Math.random() - .5, b = Math.random() - .5, wood = '-|x'.includes(m.userData.c) && theme.water;
   tween(170, k => { m.position.x = x + Math.sin(k * 40) * .035; }, now ? -230 : 60).then(() => {
-    burst(x, -.3, z, M.stone, 6, .8);
+    burst(x, -.3, z, wood ? M.plank : M.stone, 6, .8); if (theme.water) tween(290, () => {}).then(() => splash(x, z));
     tween(1900, k => { m.position.y = -DEPTH * k * k; m.rotation.set(a * k * 6, 0, b * k * 6); }, 0, true).then(() => board.remove(m));
   });
 }
@@ -530,6 +608,8 @@ async function play(ev) {
     if (e.k === 'spiders') { dangle(e); continue; }
     if (e.k === 'graves') { haunt(e); continue; }
     if (e.k === 'jets') { breathe(e); continue; }
+    if (e.k === 'arms') { reachOut(e); continue; }
+    if (e.k === 'spikes') { stab(e); continue; }
     if (e.k === 'sizzle') { SFX.sizzle(); say('Hot! Keep moving!'); burst(X(e.i), .1, Z(e.i), M.ember, 8, 2); continue; }
     const x = X(e.i), z = Z(e.i);
     if (e.k === 'lay') { // The spider leaves its key on the floor.
@@ -538,15 +618,15 @@ async function play(ev) {
     }
     if (e.k === 'web') { SFX.web(); say('Stuck in a web!'); }
     if (e.k === 'hold') { const me = run; await tween(PACE, k => { body.rotation.z = Math.sin(k * Math.PI * 4) * .13; body.scale.y = 1 - Math.sin(k * Math.PI) * .06; }, 0, true); if (me !== run) return; body.rotation.z = 0; if (!e.left) { unweb(e.i, M.web); say(''); } }
-    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.spiders.forEach(unhook); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
+    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.arms.forEach(n => { const g = arms[n]; arms[n] = null; if (g) { const a = g.userData.arm, L = a.userData.len; burst(X(S.arms[n].i), .5, Z(S.arms[n].i), M.limb, 14, 2.6); tween(260, k => { a.userData.len = L * (1 - k); sway(a, k); }); } }); e.spiders.forEach(unhook); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
     if (e.k === 'step' || e.k === 'slide' || e.k === 'ride' || e.k === 'blink') spring(e.i);
     if (e.k === 'chest') take(x, z);
     if (e.k === 'fall') { drop(e.i); SFX.fall(); }
     if (e.k === 'float') burst(x, .1, z, M.warp, 4, 1);
     if (e.k === 'crack') { SFX.crack(); burst(x, .1, z, M.key, 6); board.remove(tiles[e.i]); board.add(tiles[e.i] = tileMesh('.', e.i)); }
-    if (e.k === 'step') { await hop(e.i, S.safe ? 140 : PACE, .12); SFX.step(); if (!S.safe) count(); }
+    if (e.k === 'step') { await hop(e.i, S.safe ? 140 : PACE, .12); SFX['-|'.includes(tiles[e.i] ? tiles[e.i].userData.c : '.') ? 'wood' : 'step'](); if (!S.safe) count(); }
     if (e.k === 'slide') { SFX.slide(); await hop(e.i, SLIDE, 0); count(); }
-    if (e.k === 'ride') { SFX.belt(); face(e.d); await hop(e.i, SLIDE, 0); count(); }
+    if (e.k === 'ride') { SFX[theme.water ? 'flow' : 'belt'](); face(e.d); await hop(e.i, SLIDE, 0); count(); }
     if (e.k === 'blink') { SFX.blink(); burst(wiz.position.x, .5, wiz.position.z, M.portal, 12); await hop(e.i, 240, .9); count(); burst(x, .4, z, M.portal, 12); }
     if (e.k === 'coin') pay();
     if (e.k === 'gem' || e.k === 'key' || e.k === 'coin') { SFX[e.k](); const m = items[e.i]; items[e.i] = null; if (m) tween(260, k => { m.position.y = .42 + k * 1.3; m.scale.setScalar(1 - k * .9); }).then(() => board.remove(m)); burst(x, .5, z, M[e.k], 9); }
@@ -598,7 +678,7 @@ const lanes = () => lvl >= 0 && !!LEVELS[lvl].parts;
 const far = () => lanes() ? S.h - 2 - row(S.pos) : S.crossed;
 const farText = () => `You crossed ${far()} of ${S.goal} tiles.`;
 // Every way to die says what did it.
-const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' };
+const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', tentacle: 'A tentacle dragged you under.', spikes: 'You were caught on the spikes.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' }, WET = { gap: 'The rotten planks broke under you.', abyss: 'You fell into the deep water.' };
 // The run itself: keep heading the same way, and turn at the first tile where the last swipe is possible.
 async function go(me) {
   let tried = false; // True once he has stopped here, so a second useless swipe makes a sound.
@@ -659,8 +739,8 @@ let picking = false; const vistas = {};
 // The doorway of a level in its own colours. Levels that look alike share one picture.
 function vista(l, n) {
   const shut = n >= READY, id = `${l.theme} ${shut}`; if (vistas[id]) return vistas[id];
-  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'], forge: ['##E##', 'f..^#', '#h*^#'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); S.beat = WR.ROUND - 2; paint(l.theme); lush = true;
-  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); });
+  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'], forge: ['##E##', 'f..^#', '#h*^#'], sea: ['##E##', 'T..y#', ' |*| '] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); S.beat = WR.ROUND - 2; paint(l.theme); lush = true;
+  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); }); S.spikes.forEach(m => { const s = spikeMesh(m); s.position.set(X(m.i), 0, Z(m.i)); g.add(s); }); if (theme.water) box(g, M.sea, 14, .1, 14, 0, SEA + .2, 0, false);
   g.children.forEach(m => m.position.z += 1.2); const pic = photo(g, 2.5, .55, 640, theme.abyss); S = was; lush = false; return vistas[id] = pic;
 }
 const css = (c, k = 1) => '#' + new T.Color(c).multiplyScalar(k).getHexString();
@@ -698,7 +778,15 @@ function chains(long) {
   return svg(324, 460, s);
 }
 const FLAMES = () => svg(180, 26, [[0, 22], [9, 14], [18, 24], [27, 11], [36, 18], [45, 8], [54, 13], [63, 6], [92, 9], [101, 15], [110, 7]].map(([x, h]) => rect(x, 26 - h, 9, h, css(0xff5a1c)) + rect(x + 2, 26 - h * .65, 5, h * .65, css(0xffa52e)) + rect(x + 3, 26 - h * .3, 3, h * .3, '#ffe07a')).join(''));
-const GROWTHS = { coals: `<i>${chains([[6, 130], [90, 14]])}</i><i>${chains([[6, 74]])}</i><i>${FLAMES()}</i><i>${FLAMES()}</i>`, frost: `<i>${frost([[4, 120], [18, 74], [44, 30], [70, 36], [108, 32]])}</i><i>${frost([[6, 84], [18, 112], [52, 34], [92, 30]])}</i><i>${DRIFT()}</i><i>${DRIFT()}</i>`, green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
+// Waves along the top of the frame with kelp hanging from them, and a tentacle reaching up at its foot.
+function kelp(long) {
+  const [A, B, K, L] = [0x1c7f96, 0x6fd0e0, KELP, 0x5fb36c].map(c => css(c)); let s = '';
+  for (const [x, len] of long) for (let y = 12, n = 0; y < len; y += 8, n++) { const q = x + [0, 2, 4, 2][n % 4]; s += rect(q, y, 5, 8, K) + rect(q + (n % 2 ? 5 : -6), y + 1, 6, 5, n % 3 ? L : K); }
+  for (let x = 0, n = 0; x < 324; x += 12, n++) { const h = [8, 12, 16, 12][n % 4]; s += rect(x, 0, 12, h + 4, A) + rect(x, h, 12, 4, B); }
+  return svg(324, 460, s);
+}
+const GRASP = () => svg(180, 26, [[4, 0, 12, 26], [8, 0, 14, 12], [18, 0, 12, 6], [44, 14, 9, 12], [47, 10, 12, 7], [104, 12, 9, 14], [98, 8, 12, 7]].map(([x, y, w, h]) => rect(x, y, w, h, css(0xc23f78))).join('') + [[6, 22], [6, 15], [10, 7], [20, 4], [46, 21], [106, 20]].map(([x, y]) => rect(x, y, 4, 3, css(0xffc4d4))).join(''));
+const GROWTHS = { reef: `<i>${kelp([[6, 150], [32, 32], [76, 34]])}</i><i>${kelp([[6, 96], [28, 44], [96, 30]])}</i><i>${GRASP()}</i><i>${GRASP()}</i>`, coals: `<i>${chains([[6, 130], [90, 14]])}</i><i>${chains([[6, 74]])}</i><i>${FLAMES()}</i><i>${FLAMES()}</i>`, frost: `<i>${frost([[4, 120], [18, 74], [44, 30], [70, 36], [108, 32]])}</i><i>${frost([[6, 84], [18, 112], [52, 34], [92, 30]])}</i><i>${DRIFT()}</i><i>${DRIFT()}</i>`, green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
 function openLevels() { picking = true; want = null; say(''); $('levels').hidden = false; document.body.classList.add('shop'); showLevel(); }
 function showLevel() {
   const n = save.pick, l = LEVELS[n], th = { ...PLAIN, ...THEMES[l.theme] }, shut = n >= READY, best = save.gems[n], b = $('levels');
@@ -769,22 +857,22 @@ function wandHelps() {
 }
 async function fall(me, dir, hit) {
   const by = hit ? S.by : 'abyss';
-  over = true; hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember }[by] || M.slime, 16, 3); }
+  over = true; hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember, tentacle: M.limb, spikes: M.spike }[by] || M.slime, 16, 3); }
   if (dir) { // He runs off the edge himself, and the tile he left goes too.
     const d = WR.DIRS[dir], x = wiz.position.x, z = wiz.position.z;
     await tween(PACE * .8, k => wiz.position.set(x + d[0] * k, Math.sin(k * Math.PI) * .12, z + d[1] * k), 0, true); if (me !== run) return;
   }
   if (by === 'gap') SFX.crumble(); drop(S.pos, by === 'gap'); SFX.lose();
-  const head = new T.Vector3();
+  const head = new T.Vector3(); let wet = false;
   await new Promise(ok => {
     const a = { t: -90, ms: 9000, ok, fn: () => {
-      const q = a.t / 1000; wiz.position.y = -13 * q * q; body.rotation.x = q * 2.2; body.rotation.z = q * .9;
+      const q = a.t / 1000; if (theme.water && !wet && -13 * q * q < SEA) { wet = true; splash(wiz.position.x, wiz.position.z); } wiz.position.y = -13 * q * q; body.rotation.x = q * 2.2; body.rotation.z = q * .9;
       head.copy(wiz.position); head.y += 1.6; head.project(cam); if (head.y < -1) a.ms = a.t; // Fully below the bottom edge.
     } };
     anims.push(a);
   }); if (me !== run) return;
   wiz.visible = false;
-  panel('Game over', null, `${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1), DEATHS[by]);
+  panel('Game over', null, `${farText()}${purse()}${news()}`, 'Try again', () => load(lvl), 'Home base', () => load(-1), theme.water && WET[by] || DEATHS[by]);
 }
 function win() {
   over = true; wiz.visible = false;
@@ -882,7 +970,7 @@ function frame(now) {
   for (let i = bits.length; i--;) { const p = bits[i]; p.t += dt; const s = dt / 1000; p.v[1] -= 9 * s; p.b.position.x += p.v[0] * s; p.b.position.y += p.v[1] * s; p.b.position.z += p.v[2] * s; p.b.scale.setScalar(Math.max(.001, .09 * (1 - p.t / 700))); if (p.t > 700) { scene.remove(p.b); bits.splice(i, 1); } }
   const t = now / 1000;
   if (!still) {
-    const wob = o => { const u = o.userData; if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.belt) o.position.z = (t * 1.4 % .48) - .24; if (u.fire >= 0) { o.scale.y = 1 + Math.sin(t * 23 + u.fire * 2 + o.id) * .22; o.scale.x = 1 + Math.sin(t * 31 + u.fire) * .1; } if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
+    const wob = o => { const u = o.userData; if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.len) sway(o, t); if (u.belt) o.position.z = (t * 1.4 % .48) - .24; if (u.fire >= 0) { o.scale.y = 1 + Math.sin(t * 23 + u.fire * 2 + o.id) * .22; o.scale.x = 1 + Math.sin(t * 31 + u.fire) * .1; } if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
     board.traverse(wob); orb.rotation.y = t * 1.5;
     if (mode === 'ready' || mode === 'blocked') body.scale.y = 1 + Math.sin(t * 3) * .015;
   }
@@ -899,7 +987,7 @@ function frame(now) {
 }
 // Keeps a run going when a new version of the page is published.
 function snap() { try { window.claude?.hot?.snapshot(() => ({ lvl, S })); } catch (e) {} }
-const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], jets: [], beat: 0, heat: 0, ...d.S } : null); requestAnimationFrame(frame); };
+const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], beat: 0, heat: 0, ...d.S } : null); requestAnimationFrame(frame); };
 photos(); hide();
 window.WizardRun = { caveLoop, get cave() { return caveGain && { on: ac.state, level: caveGain.gain.value }; }, load, VIEW, swipeDir, get chest() { return chest; }, steer, useWand, rend, scene, cam, get state() { return { lvl, S, mode, over, save }; } };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);

@@ -1,4 +1,4 @@
-// Chamber 1 comes from tools/long.js and chambers 2 to 5 are made by hand; the rest come from tools/generate.js, which overwrites this file.
+// Chamber 1 comes from tools/long.js and chambers 2 to 6 are made by hand; the rest come from tools/generate.js, which overwrites this file.
 // tiles = how many tiles it takes to cross. parts = pieces of a level, bottom one first, each mirrored at random on every run. tip = shown before the start.
 // Run "node tools/check.js" after editing.
 var LEVELS = [
@@ -677,19 +677,132 @@ var LEVELS = [
     ]
   },
   {
-    "name": "Sunken bridge",
-    "map": [
-      "  E   ",
-      "#....*",
-      "......",
-      "*#..p ",
-      "bb..# ",
-      "..... ",
-      "..*   ",
-      ".#   #",
-      "..## #",
-      "..    ",
-      " S    "
+    "name": "Sunken Waters",
+    "theme": "sea",
+    "open": true,
+    "tip": "Spikes and tentacles keep a steady beat. Watch one round, then go. Broken planks won't hold you.",
+    "chests": [
+      0,
+      1
+    ],
+    "parts": [
+      [
+        "     |     ",
+        "   ..o..   ",
+        "   .....   ",
+        "   .#o#.   ",
+        "   ..S..   ",
+        "   #####   "
+      ],
+      [
+        "  ..o.o..  ",
+        "  |  |  |  ",
+        "  x  |  o  ",
+        "  --.o.--  ",
+        "  |     |  ",
+        "  o     x  ",
+        "  |     |  ",
+        "  .......  ",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        "#y.......Y#",
+        "#.###o###.#",
+        "#o###.###o#",
+        "#...y*Y...#",
+        "#o#######o#",
+        "#.#######.#",
+        "#Y.......y#",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "###.....###",
+        "##t..o..T##",
+        "###.. ..###",
+        "##T..o..t##",
+        "###.. ..###",
+        "###..#..###",
+        "###.....###",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        "  .......  ",
+        "  |  |  |  ",
+        " .o. x .o. ",
+        " .Y.-k-.y. ",
+        " .o. | .o. ",
+        "  |     |  ",
+        "  .......  ",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        " ..o.y.o.. ",
+        " .#.#.#.#. ",
+        " y...o...Y ",
+        " .#.#.#.#. ",
+        " c.Y.#.y.o ",
+        " ......... ",
+        "#####.#####",
+        "#####.#####"
+      ],
+      [
+        "T....o....t",
+        " .   *   . ",
+        " |   |   | ",
+        " o  #G#  o ",
+        " |   |   | ",
+        " Y.......y ",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        "T....o....#",
+        " .       . ",
+        " *       o ",
+        " |       | ",
+        " y<<<.>>>Y ",
+        "     ^     ",
+        "     ^     ",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        " .o.....o. ",
+        "  | |#| |  ",
+        " m-------. ",
+        "  | # # |  ",
+        " .-------n ",
+        "  | |#| |  ",
+        " y.......Y ",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        "###.....###",
+        "#o..###..o#",
+        "#..#####..#",
+        "T...y#Y...t",
+        "#..#####..#",
+        "#c..###..o#",
+        "###.....###",
+        "     |     ",
+        "     |     "
+      ],
+      [
+        "#####E#####",
+        "#####.#####",
+        "#T..y.Y..t#",
+        "##|##|##|##",
+        "##o--o--x##",
+        "##|#####|##",
+        "##.......##",
+        "     |     ",
+        "     |     "
+      ]
     ]
   },
   {
