@@ -6,7 +6,7 @@ const isolate = (part, last) => {
   if (!rows.some(r => r.includes('S'))) rows[rows.length - 1] = rows[rows.length - 1].replace(/[.|]/, 'S');
   return last ? rows : ['#####E#####', ...rows];
 };
-// Every way through one part. He can turn on any tile, and can only wait where a wall ahead has stopped him, as in the game.
+// Every way through one part. He can turn on any tile, and only waits where a wall ahead has stopped him. In the game he can also stop by swiping at a wall, which only makes it easier.
 // needKey: only count the ways that bring a key out. open: for wide rooms, where there are too many ways to try them all. It only looks for ways that
 // never go back down, so the floor below him no longer matters. What it finds is a real way through; it may miss a few coins.
 function solve(part, last, beats = 0, keys = 0, needKey = false, open = false) {

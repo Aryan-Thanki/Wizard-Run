@@ -35,6 +35,7 @@ On Windows, use `.\gradlew.bat assembleDebug`. The app is written to `app/build/
 | Action | Phone | Keyboard |
 | --- | --- | --- |
 | Start running, turn | Swipe, or tap a spot on the floor | Arrow keys or WASD |
+| Stop and wait | Swipe towards a wall or gap | Arrow key or WASD towards a wall or gap |
 | Use the wand | Wand button | E |
 | Restart the chamber | Restart button | R |
 | Close a menu or chest | Done, or Android's Back | Esc |

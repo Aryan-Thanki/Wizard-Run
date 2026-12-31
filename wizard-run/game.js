@@ -51,7 +51,7 @@ function hide() {
   const n = any(spots), [own, k] = any(loot); save.stash = { lvl: n, at: any(LEVELS[n].chests), own, k }; store(); // at = a tile, or in a level made of parts, which of its spots.
 }
 const HINTS = [
-  'Swipe to turn. Walls stop you, but turning back means a long fall.',
+  'Swipe to turn. Swipe at a wall to stop. Turning back means a long fall.',
   'Pick a lane. Slimes keep hopping while you stand at a wall, so wait for a gap.',
   'Spiders drop when you line up with them. Wait at a wall, then run under as they climb.',
   'You can\'t turn on ice. Look where you will stop before you swipe.',
@@ -679,14 +679,20 @@ const far = () => lanes() ? S.h - 2 - row(S.pos) : S.crossed;
 const farText = () => `You crossed ${far()} of ${S.goal} tiles.`;
 // Every way to die says what did it.
 const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', tentacle: 'A tentacle dragged you under.', spikes: 'You were caught on the spikes.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' }, WET = { gap: 'The rotten planks broke under you.', abyss: 'You fell into the deep water.' };
-// The run itself: keep heading the same way, and turn at the first tile where the last swipe is possible.
+// A swipe made a tile early still turns him at the next tile. Not if a trap is waiting there and he is safe here: then he stops short of it.
+function soon(dir) {
+  const n = WR.move(S, heading);
+  return !!n && !n.s.dead && !n.s.won && !!WR.move(n.s, dir) && (WR.risky(S, S.pos) || !WR.risky(n.s, n.s.pos));
+}
+// The run itself: keep heading the same way, and turn where the last swipe is possible. A swipe at a wall or gap stops him, facing it.
 async function go(me) {
   let tried = false; // True once he has stopped here, so a second useless swipe makes a sound.
   while (me === run) {
-    let r = null; const back = want && heading && WR.DIRS[want.dir].every((v, i) => v === -WR.DIRS[heading][i]) ? want.dir : null;
-    if (want) { r = attempt(want.dir); if (r) { heading = want.dir; want = null; } else if (--want.ttl <= 0) want = null; }
+    let r = null; const came = S.face || heading, back = want && came && WR.DIRS[want.dir].every((v, i) => v === -WR.DIRS[came][i]) ? want.dir : null; // came: he may have turned to a wall since.
+    if (want) { r = attempt(want.dir); if (r) { heading = want.dir; want = null; } else if (aim || S.safe) { if (--want.ttl <= 0) want = null; } }
     // Swiping back the way he came sends him into the gap his own steps left behind.
     if (!r && back && !aim && !S.safe && S.t[WR.at(S, S.pos, WR.DIRS[back])] === ' ') { face(back); return fall(me, back); }
+    if (!r && want && !aim && !S.safe && !soon(want.dir)) { heading = want.dir; want = null; face(heading); }
     const wand = !!r && aim;
     if (!r) r = WR.move(S, heading);
     if (!r) {
@@ -895,7 +901,7 @@ function hud() {
   $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
   $('tally').hidden = home || brief; $('tally').classList.toggle('open', far() >= S.goal); $('done').textContent = far(); $('goal').textContent = ' / ' + S.goal;
   $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = 'Tiles to cross';
-  $('briefText').textContent = lanes() ? 'Lanes change every run. ' + LEVELS[lvl].tip + ' Swipe up to start.' : "The path comes out of the dark as you run. Watch for dead ends: you can't turn back. Swipe up to start.";
+  $('briefText').textContent = lanes() ? LEVELS[lvl].tip + ' Swipe at a wall or gap to stop. Swipe up to start.' : "The path comes out of the dark as you run. Swipe at a wall to stop. Watch for dead ends: you can't turn back. Swipe up to start.";
   $('retry').hidden = $('home').hidden = home; document.body.classList.toggle('base', home);
 
   $('wand').hidden = home || brief || over || !r; $('wand').disabled = !charge || over; $('wand').classList.toggle('aim', aim);

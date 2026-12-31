@@ -225,7 +225,13 @@
     }
     return e.webs.length + e.slimes.length + e.spiders.length + e.graves.length + e.arms.length ? { s, ev: [e, ...ev] } : null;
   }
+  // True where something can hurt or hold him on tile i, now or later: a good place to stop short of.
+  function risky(s, i) {
+    if ('xhw'.includes(s.t[i]) || [...s.spikes, ...s.graves, ...s.spiders].some(m => m.i === i && !m.gone)) return true;
+    if ([...s.jets, ...s.arms].some(m => !m.gone && s.t[m.i] === '#' && m.r.includes(i))) return true;
+    return s.mobs.some(m => { if (m.gone || Math.floor(m.i / s.w) !== Math.floor(i / s.w)) return false; for (let n = Math.min(m.i, i); n <= Math.max(m.i, i); n++) if (!'.=ip-|'.includes(s.t[n])) return false; return true; });
+  }
   const moves = s => Object.keys(DIRS).filter(d => canEnter(s, at(s, s.pos, DIRS[d])));
 
-  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, stage, reach, REACH, SPIN, ROUND };
+  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, risky, stage, reach, REACH, SPIN, ROUND };
 })(typeof module === 'object' ? module.exports : window);
