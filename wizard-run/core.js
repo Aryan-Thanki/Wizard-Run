@@ -13,6 +13,8 @@
 //   t T tentacle in a wall (reaches out one tile further each beat, up to three, then snaps back; T is half a round behind t)
 //   y Y spikes in the floor (up and down on the same steady beat; Y is half a round behind y)
 //   - | wooden bridge, running across or up (plain floor to the rules; the game draws x as a rotten plank in a water level)
+//   u poison pool (poisons him: he has ten beats to drink an antidote)   + antidote (cures him)
+//   q Q toadstool (can't be walked on; puffs poison over the eight tiles around it on the same steady beat; Q is half a round behind q)
 //   o coin   c spot where a found chest can turn up (levels made of parts)
 //   * gem   k key   C found chest (put in by the game)   S start   E exit portal
 (function (root) {
@@ -24,6 +26,7 @@
 
   const ROUND = 8;             // Beats in the round of a skeleton, furnace, tentacle or spikes: four at rest, one as a warning, three deadly.
   const FLAME = 3, SCORCH = 2; // Tiles a furnace reaches, and the beats he can stand on hot iron.
+  const VENOM = 10;            // Beats from being poisoned until it kills him. More poison doesn't start the count again.
   const BELT = { '<': 'left', '>': 'right', '^': 'up', v: 'down' };
   const slid = 3;              // Tiles he slides over ice or a belt in the time of one beat.
   const stage = (s, m) => { const c = (s.beat + m.o) % ROUND; return c < 4 ? 0 : c === 4 ? 1 : 2; }; // 0 at rest, 1 warning (harmless), 2 deadly.
@@ -32,17 +35,18 @@
   // need: tiles the wizard must stand on (the start counts) before the exit opens.
   function parse(rows, safe, need = 0) {
     const w = Math.max(...rows.map(r => r.length)), h = rows.length;
-    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], beat: 0, heat: 0, face: null, hot: false };
+    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], poison: 0, beat: 0, heat: 0, face: null, hot: false };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = rows[y][x] || ' ', i = y * w + x;
-      s.it[i] = '*kCo'.includes(c) ? c : '';
-      s.t[i] = 'S*kComnsKrRyY'.includes(c) ? '.' : c;
+      s.it[i] = '*kCo+'.includes(c) ? c : '';
+      s.t[i] = 'S*kCo+mnsKrRyY'.includes(c) ? '.' : c;
       if (c === 'm' || c === 'n') s.mobs.push({ i, d: c === 'm' ? 1 : -1 });
       if (c === 's' || c === 'K') s.spiders.push({ i, c: 0, key: c === 'K' });
       if (c === 'r' || c === 'R') s.graves.push({ i, o: c === 'R' ? ROUND / 2 : 0 });
       if (c === 'f' || c === 'F') { s.jets.push({ i, o: c === 'F' ? ROUND / 2 : 0 }); s.t[i] = '#'; }
       if (c === 't' || c === 'T') { s.arms.push({ i, o: c === 'T' ? ROUND / 2 : 0 }); s.t[i] = '#'; }
       if (c === 'y' || c === 'Y') s.spikes.push({ i, o: c === 'Y' ? ROUND / 2 : 0 });
+      if (c === 'q' || c === 'Q') { s.shrooms.push({ i, o: c === 'Q' ? ROUND / 2 : 0 }); s.t[i] = '#'; }
       if (c === 'h') s.hot = true;
       if (c === 'S') s.pos = i;
     }
@@ -50,9 +54,13 @@
       m.d = Object.values(DIRS).find(d => { const n = at(s, m.i, d); return n >= 0 && !' #'.includes(s.t[n]); }) || DIRS.down; m.r = [];
       for (let k = 1; k <= FLAME; k++) { const n = at(s, m.i, m.d, k); if (n < 0 || ' #GE'.includes(s.t[n])) break; m.r.push(n); }
     }
+    for (const m of s.shrooms) { // The open tiles its cloud covers.
+      m.r = [];
+      for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) { const n = at(s, m.i, [dx, dy]); if (n >= 0 && n !== m.i && !' #GE'.includes(s.t[n])) m.r.push(n); }
+    }
     return s;
   }
-  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })), graves: s.graves.map(m => ({ ...m })), arms: s.arms.map(m => ({ ...m })) });
+  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })), graves: s.graves.map(m => ({ ...m })), arms: s.arms.map(m => ({ ...m })), shrooms: s.shrooms.map(m => ({ ...m })) });
 
   // The rows of a level. One made of parts (bottom part first) has each part mirrored or not, as rnd decides, so no two runs are alike.
   // Parts join on the middle column only, so each can be checked on its own. Also returns the chest spots, lowest first.
@@ -79,9 +87,9 @@
     else { s.t[i] = ' '; ev.push({ k: 'fall', i }); }
   }
   // True while time matters even when he stands still.
-  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.graves.length > 0 || s.jets.length > 0 || s.arms.length > 0 || s.spikes.length > 0 || s.hot;
+  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.graves.length > 0 || s.jets.length > 0 || s.arms.length > 0 || s.spikes.length > 0 || s.shrooms.length > 0 || s.poison > 0 || s.hot;
   // One beat for everything that moves by itself.
-  function beat(s, a, b, ev, how) { s.beat++; slimes(s, a, b, ev, how); spiders(s, b, ev); graves(s, b, ev); jets(s, b, ev); sea(s, b, ev); }
+  function beat(s, a, b, ev, how) { s.beat++; slimes(s, a, b, ev, how); spiders(s, b, ev); graves(s, b, ev); jets(s, b, ev); sea(s, b, ev); venom(s, b, ev); }
   // True while a furnace is breathing fire over tile b. One whose wall was turned into floor is out.
   const burning = (s, b) => s.jets.some(m => s.t[m.i] === '#' && stage(s, m) === 2 && m.r.includes(b));
   function jets(s, b, ev) {
@@ -96,6 +104,15 @@
     if (s.arms.length) ev.push({ k: 'arms', i: b, c: s.arms.map(m => reach(s, m)) });
     if (s.spikes.length) ev.push({ k: 'spikes', i: b, c: s.spikes.map(m => stage(s, m)) });
   }
+  // The poison in him counts down on every beat, whether he moves or not.
+  function venom(s, b, ev) {
+    if (s.poison > 0) { ev.push({ k: 'venom', i: b, left: s.poison - 1 }); if (!--s.poison && !s.dead) { s.dead = true; s.by = 'poison'; } }
+    if (!s.shrooms.length) return;
+    ev.push({ k: 'puffs', i: b, c: s.shrooms.map(m => stage(s, m)) }); if (clouded(s, b)) sicken(s, b, ev);
+  }
+  // True while a toadstool's cloud hangs over tile b. One that was burned, or whose tile was turned into floor, is out.
+  const clouded = (s, b) => s.shrooms.some(m => !m.gone && s.t[m.i] === '#' && stage(s, m) === 2 && m.r.includes(b));
+  function sicken(s, b, ev) { if (!s.poison && !s.dead) { s.poison = VENOM; ev.push({ k: 'sick', i: b, left: VENOM }); } }
   // A skeleton keeps time whatever he does, and is gone once the floor over its grave has fallen.
   function graves(s, b, ev) {
     if (!s.graves.length) return;
@@ -103,11 +120,12 @@
     ev.push({ k: 'graves', i: b, c: s.graves.map(m => stage(s, m)) });
   }
   // Sliding is quicker than a beat, so between beats he can only run into what is already there.
-  function bump(s, b) {
+  function bump(s, b, ev) {
     const hit = (list, by, on) => { if (!s.dead && list.some(m => !m.gone && m.i === b && on(m))) { s.dead = true; s.by = by; } };
     hit(s.mobs, 'slime', () => true); hit(s.spiders, 'spider', m => down(m.c)); hit(s.graves, 'skeleton', m => stage(s, m) === 2);
     if (!s.dead && burning(s, b)) { s.dead = true; s.by = 'fire'; }
     const by = s.dead ? null : caught(s, b); if (by) { s.dead = true; s.by = by; }
+    if (clouded(s, b)) sicken(s, b, ev);
   }
   // In line with him along a lane, with no wall or gate in between.
   function sees(s, i, b) {
@@ -147,7 +165,7 @@
     s.heat = 0;
     for (let k = 0; ; k++) { // k: tiles slid so far.
       leave(s, s.pos, ev);
-      if (!k || k % slid === 1) beat(s, s.pos, n, ev, how); else bump(s, n);
+      if (!k || k % slid === 1) beat(s, s.pos, n, ev, how); else bump(s, n, ev);
       s.pos = n; if (s.t[n] !== 'E') s.crossed++; ev.push({ k: how, i: n, d: s.face });
       if (s.dead) { ev.push({ k: 'hit', i: n }); return; }
       if (s.t[n] === 'x' && !s.feather) { s.t[n] = ' '; s.dead = true; s.by = 'gap'; ev.push({ k: 'hit', i: n }); return; }
@@ -156,6 +174,8 @@
         s.t[n] = '.'; ev.push({ k: 'web', i: n });
         for (let h = HOLD; h--;) { beat(s, n, n, ev, 'wait'); if (s.dead) { ev.push({ k: 'hit', i: n }); return; } ev.push({ k: 'hold', i: n, left: h }); }
       }
+      if (s.t[n] === 'u') sicken(s, n, ev);
+      if (s.it[n] === '+') { s.it[n] = ''; s.poison = 0; ev.push({ k: 'cure', i: n }); }
       if (s.it[n] === '*') { s.gems++; s.it[n] = ''; ev.push({ k: 'gem', i: n }); }
       if (s.it[n] === 'o') { s.coins++; s.it[n] = ''; ev.push({ k: 'coin', i: n }); }
       if (s.it[n] === 'k') { s.keys++; s.it[n] = ''; ev.push({ k: 'key', i: n }); }
@@ -212,26 +232,26 @@
     s.t[n] = '.';
     return { s, ev: [{ k: 'conjure', i: n }] };
   }
-  // Fire: burns every cobweb, slime, spider and skeleton up to four tiles ahead, as far as the first wall or gate. A tentacle in that wall burns too.
+  // Fire: burns every cobweb, slime, spider and skeleton up to four tiles ahead, as far as the first wall or gate. A tentacle in that wall burns too, and so does a toadstool.
   function burn(s0, dir) {
-    const s = clone(s0), ev = [], e = { k: 'burn', i: s.pos, path: [], webs: [], slimes: [], spiders: [], graves: [], arms: [] };
+    const s = clone(s0), ev = [], e = { k: 'burn', i: s.pos, path: [], webs: [], slimes: [], spiders: [], graves: [], arms: [], shrooms: [] };
     for (let n = 1; n <= 4; n++) {
       const i = at(s, s.pos, DIRS[dir], n); if (i < 0) break;
-      if ('#G'.includes(s.t[i])) { s.arms.forEach((m, k) => { if (m.i === i && !m.gone && m.r.includes(at(s, i, DIRS[dir], -1))) { m.gone = true; e.arms.push(k); } }); break; }
+      if ('#G'.includes(s.t[i])) { s.arms.forEach((m, k) => { if (m.i === i && !m.gone && m.r.includes(at(s, i, DIRS[dir], -1))) { m.gone = true; e.arms.push(k); } }); s.shrooms.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.shrooms.push(k); } }); break; }
       e.path.push(i); if (s.t[i] === 'w') { s.t[i] = '.'; e.webs.push(i); }
       s.mobs.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.slimes.push(k); } });
       s.spiders.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.spiders.push(k); lay(s, m, ev); } });
       s.graves.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.graves.push(k); } });
     }
-    return e.webs.length + e.slimes.length + e.spiders.length + e.graves.length + e.arms.length ? { s, ev: [e, ...ev] } : null;
+    return e.webs.length + e.slimes.length + e.spiders.length + e.graves.length + e.arms.length + e.shrooms.length ? { s, ev: [e, ...ev] } : null;
   }
   // True where something can hurt or hold him on tile i, now or later: a good place to stop short of.
   function risky(s, i) {
-    if ('xhw'.includes(s.t[i]) || [...s.spikes, ...s.graves, ...s.spiders].some(m => m.i === i && !m.gone)) return true;
-    if ([...s.jets, ...s.arms].some(m => !m.gone && s.t[m.i] === '#' && m.r.includes(i))) return true;
+    if ('xhwu'.includes(s.t[i]) || [...s.spikes, ...s.graves, ...s.spiders].some(m => m.i === i && !m.gone)) return true;
+    if ([...s.jets, ...s.arms, ...s.shrooms].some(m => !m.gone && s.t[m.i] === '#' && m.r.includes(i))) return true;
     return s.mobs.some(m => { if (m.gone || Math.floor(m.i / s.w) !== Math.floor(i / s.w)) return false; for (let n = Math.min(m.i, i); n <= Math.max(m.i, i); n++) if (!'.=ip-|'.includes(s.t[n])) return false; return true; });
   }
   const moves = s => Object.keys(DIRS).filter(d => canEnter(s, at(s, s.pos, DIRS[d])));
 
-  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, risky, stage, reach, REACH, SPIN, ROUND };
+  root.WR = { DIRS, parse, clone, at, canEnter, layout, move, wait, blink, conjure, burn, live, moves, risky, stage, reach, REACH, SPIN, ROUND, VENOM };
 })(typeof module === 'object' ? module.exports : window);

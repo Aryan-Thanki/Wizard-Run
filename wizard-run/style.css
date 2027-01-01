@@ -94,6 +94,12 @@ h3{margin:0 0 8px;font-size:24px;line-height:1.05}
 #tally{position:fixed;top:104px;left:0;right:0;text-align:center;font-size:24px;text-shadow:0 3px 0 #0c0c0e;pointer-events:none}
 #tally b{font-size:52px;line-height:1}
 #tally.open{color:#e3cf94}
+/* Poison: green edges round the screen, and a drop for every beat he has left. */
+#fumes{position:fixed;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at center,#0000 45%,#7fc21a99 115%);transition:opacity .25s}
+#venom{position:fixed;top:194px;left:0;right:0;display:flex;justify-content:center;gap:5px;pointer-events:none}
+#venom i{width:14px;height:18px;border-radius:3px;background:#1b2208;box-shadow:0 2px 0 #0c0c0e}
+#venom i.on{background:#9be01f}
+#venom.low i.on{background:#ff5a3c}
 #brief{background:#46474b;border-radius:10px;box-shadow:0 5px 0 #0c0c0e;padding:14px 18px 16px;text-align:center;pointer-events:none}
 #brief strong{display:block;font-size:64px;line-height:1;color:#e3cf94}
-@media(max-height:560px){#cPic{display:none}#cCard>div{min-height:72px}#levels{width:min(620px,100% - 24px);padding:14px}#lCard{grid-template:auto 1fr auto/1fr 1fr;gap:10px 14px}#levels header{grid-column:1/-1}#lView{grid-row:2/4}#hint{bottom:auto;top:76px}#wand{max-width:300px}body>footer{margin:0 0 0 auto}}
+@media(max-height:560px){#tally{top:60px}#venom{top:150px}#cPic{display:none}#cCard>div{min-height:72px}#levels{width:min(620px,100% - 24px);padding:14px}#lCard{grid-template:auto 1fr auto/1fr 1fr;gap:10px 14px}#levels header{grid-column:1/-1}#lView{grid-row:2/4}#hint{bottom:auto;top:76px}#wand{max-width:300px}body>footer{margin:0 0 0 auto}}
