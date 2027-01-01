@@ -38,7 +38,7 @@ const THEMES = {
   catacombs: { stone: 0x8996a8, ice: 0x7fd4f2, wall: 0x3f5672, post: 0x3f5672, abyss: 0x03070d, mist: [0x8fb4d6, 0x5f86ad, 0x3f5f85], dust: 0xf2faff, dustGlow: .8, decor: 'frost' },
   forge: { stone: 0x8f8580, wall: 0x643c33, post: 0x643c33, abyss: 0x0c0402, mist: [0xe0702a, 0xb04418, 0x7a2a10], dust: 0xffa548, dustGlow: .95, rise: true, decor: 'coals' }, // rise: its dust floats up, as embers do.
   sea: { stone: 0x86aca4, wall: 0x2f6470, post: 0x2f6470, abyss: 0x02090d, mist: [0x3f9aa8, 0x2a7486, 0x1c5266], dust: 0xc8f4ff, dustGlow: .7, rise: true, water: 0x1c7f96, decor: 'reef' }, // water: the abyss is flooded, so whatever falls splashes.
-  raze: { stone: 0xa09c80, wall: 0x55523a, post: 0x55523a, abyss: 0x070a02, mist: [0xa6cc2e, 0x76961f, 0x4a6216], dust: 0xd0f54a, dustGlow: .85, rise: true, decor: 'blight' },
+  raze: { stone: 0x8b979a, wall: 0x343c44, post: 0x343c44, abyss: 0x020806, mist: [0x5fc832, 0x2f8f3c, 0x1f5a48], dust: 0xb4ff3c, dustGlow: .95, rise: true, decor: 'blight', bog: true }, // bog: poison bogs lie in the tops of its walls, and its stone is flecked with poison.
 };
 const HOME = ['###E####', '#......#', '#......#', '#M.....#', '#......#', '#W.S..O#', '#......#', '#......#', '#......#', '########'];
 const SIGHT = 13, DIM = 6; // Rows in front of the wizard before it is pitch black, and how many of them the dark takes to close in.
@@ -58,7 +58,7 @@ const HINTS = [
   'You can\'t turn on ice. Look where you will stop before you swipe.',
   'Belts turn you. Swipe while you ride to leave at the next stone.',
   'Spikes and tentacles keep time. Stop at a wall and count before you go.',
-  'Green pools and clouds poison you. Keep an antidote within reach.', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
+  'Wait for a snake to pass, then follow it. Never meet one head-on.', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
 
 /* ---------- sound ---------- */
 let ac, menu = false;
@@ -81,6 +81,7 @@ const SFX = {
   rattle: () => [0, .05, .11].forEach((w, n) => tone(620 - n * 90, 300, .05, 'square', .022, w)),
   roar: () => { tone(70, 190, .5, 'sawtooth', .05); tone(110, 60, .7, 'sawtooth', .04, .12); }, sizzle: () => tone(2400, 900, .3, 'sawtooth', .025), belt: () => tone(210, 250, .07, 'square', .02),
   squelch: () => { tone(120, 330, .22, 'sine', .09); tone(520, 180, .16, 'triangle', .03, .05); }, shing: () => tone(1300, 2100, .09, 'triangle', .035), wood: () => save.steps && tone(330, 210, .06, 'triangle', .13), splash: () => { tone(900, 180, .3, 'triangle', .05); tone(500, 90, .4, 'sine', .07, .05); }, flow: () => tone(420, 560, .09, 'sine', .035),
+  slither: () => tone(1900, 1100, .16, 'sawtooth', .012),
   puff: () => { tone(180, 90, .35, 'sawtooth', .03); tone(760, 420, .25, 'sine', .03, .03); }, sick: () => { tone(330, 150, .35, 'sawtooth', .05); tone(247, 110, .4, 'triangle', .09, .08); buzz(40); }, tick: () => tone(210, 150, .09, 'sine', .09), cure: () => chord([523, 784, 1046, 1318], .06),
   web: () => tone(240, 150, .25, 'sine', .1), hiss: () => tone(1500, 500, .18, 'sawtooth', .03), thud: () => tone(130, 60, .16, 'triangle', .12), burn: () => { tone(180, 700, .35, 'sawtooth', .06); tone(90, 40, .5, 'sawtooth', .06, .05); }, crumble: () => tone(150, 70, .3, 'sawtooth', .035),
   blink: () => tone(500, 1600, .2, 'sine', .1), conjure: () => chord([330, 494, 659]), exit: () => chord([523, 659, 784, 1046], .1),
@@ -169,7 +170,7 @@ const SLAB = .3;
 const mat = (o) => new T.MeshLambertMaterial(o), lin = c => new T.Color(c).convertSRGBToLinear(), col = (c, glow) => mat(glow ? { color: lin(c), emissive: lin(c), emissiveIntensity: glow } : { color: lin(c) });
 const M = { stone: col(0xa4a7ac), tough: col(0x8b8f96), ice: col(0xb5d3de), wall: mat({ color: lin(0x4e5055), vertexColors: true }), post: col(0x4e5055), gate: col(0x6f4e31),
   gem: col(0xe8203f, .3), key: col(0xffc83d, .3), plate: col(0x48c774, .4), warp: col(0x57d9ff, .7), portal: col(0xd9c58a, .7), shut: col(0x2a2b2e), iron: col(0x39423f), flame: col(0xd98a45, .7),
-  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), belt: col(0x34302f), arrow: col(0xffb02e, .6), hot: col(0xff5a1c, .75), hotRim: col(0x4a2c26), ember: col(0xffd23f, .9), mouth: col(0x1a0c08), scorch: col(0x2a1c18), plank: col(0x9a6b3f), plankDark: col(0x6b4527), rotten: col(0xc9682f, .3), limb: col(0xc23f78, .22), sucker: col(0xffc4d4, .25), spike: col(0xdfe8ea, .18), spikeHole: col(0x0c1c22), wet: col(0x2c5560), stream: col(0x2a9fd6, .35), foam: col(0xe2faff, .5), sea: col(0x1c7f96, .25), crackGap: col(0x2a2136), venom: col(0x9be01f, .55), froth: col(0xe2ff8a, .6), cap: col(0x8f3fb0, .2), spot: col(0xf0e2c8, .2), stem: col(0xd8cba6, .08), flask: col(0x4fe8ff, .65), gas: mat({ color: lin(0xa8e832), emissive: lin(0x6fae1a), emissiveIntensity: .5, transparent: true, opacity: .38, depthWrite: false }), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
+  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), belt: col(0x34302f), arrow: col(0xffb02e, .6), hot: col(0xff5a1c, .75), hotRim: col(0x4a2c26), ember: col(0xffd23f, .9), mouth: col(0x1a0c08), scorch: col(0x2a1c18), plank: col(0x9a6b3f), plankDark: col(0x6b4527), rotten: col(0xc9682f, .3), limb: col(0xc23f78, .22), sucker: col(0xffc4d4, .25), spike: col(0xdfe8ea, .18), spikeHole: col(0x0c1c22), wet: col(0x2c5560), stream: col(0x2a9fd6, .35), foam: col(0xe2faff, .5), sea: col(0x1c7f96, .25), crackGap: col(0x2a2136), venom: col(0x9be01f, .55), froth: col(0xe2ff8a, .6), caps: [col(0xe0263c, .25), col(0x9a3fd0, .25), col(0x2f7be8, .25)], spot: col(0xfff4ea, .25), stem: col(0xdfe3d6, .08), bog: col(0x3c7d22, .22), scum: col(0x86d420, .35), spore: col(0x56803a, .1), snake: col(0x2fe04a, .38), snakeDark: col(0x0c6a34, .12), snakeEye: col(0xffe23a, .8), black: col(0x131316), stripe: col(0xff1f2e, .6), flask: col(0x4fe8ff, .65), gas: mat({ color: lin(0xa8e832), emissive: lin(0x6fae1a), emissiveIntensity: .5, transparent: true, opacity: .38, depthWrite: false }), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
 const unit = new T.BoxGeometry(1, 1, 1);
 // A wall is three stacked floor slabs around a dark core, merged into one shape so a long maze stays quick to draw.
 const wallGeo = new T.BufferGeometry();
@@ -192,7 +193,7 @@ const LEAF = 0x5f9a3f, LIGHT = 0x86bf4d, DEEP = 0x3b7036;
 const KELP = 0x3f8f5a, CORAL = 0xe8705f, SHELL = 0xf3dcc0, SAND = 0xcdb98a;
 const COAL = 0x1f1a1a, GLOW = 0xff7a22, IRON = 0x4a4b52, STEEL = 0x8d9098;
 const SNOW = 0xeef6fb, ICE = 0xa6e0f5, TOMB = 0x6d7f95;
-const RUIN = 0x8a8568, FUNGUS = 0x7a5f4a, MOLD = 0x6c7040, THORN = 0x4a3a3f;
+const RUIN = 0x78868c, MOLD = 0x86e01c, THORN = 0x2a5a44, STALK = 0xdfe3d6, PALE = 0xfff4ea, CAPS3 = [0xe0263c, 0x9a3fd0, 0x2f7be8]; // Toadstools come in red, purple and blue.
 const WEB = 0xd9d1e6, BONE = 0xe6dfcf, WOOD = 0x7a5535, HOOP = 0x3a3448;
 const DECOR = { green: {
   wall: [ // Tops of the walls are .6 above the floor.
@@ -254,17 +255,17 @@ const DECOR = { green: {
     [[.22, .04, .07, .34, .02, .34, CORAL], [.07, .04, .22, .34, .02, .34, CORAL]],
     [[.05, .2, .05, .38, .1, -.36, KELP], [.05, .13, .05, .3, .065, -.4, 0x5fb36c]],
   ].map(merge),
-}, blight: { // For the razed ruins: broken columns, thorns, rubble and dull little mushrooms, so only the real toadstools are purple.
+}, blight: { // For the razed ruins: broken columns, thorns, rubble and toadstools, all splashed with poison.
   wall: [
-    [[.5, .1, .5, 0, .65, 0, RUIN], [.36, .5, .36, 0, .94, 0, RUIN], [.2, .16, .34, -.08, 1.26, 0, RUIN], [.1, .1, .2, .1, 1.22, .05, RUIN], [.12, .5, .02, -.06, .9, .19, MOLD], [.16, .1, .14, .36, .65, .28, RUIN]],
-    [[.95, .07, .09, 0, .65, .2, THORN], [.09, .07, .8, -.2, .67, 0, THORN], [.07, .5, .06, .28, .36, .49, THORN], [.07, .34, .06, -.2, .44, .49, THORN], [.05, .16, .05, .1, .74, .2, THORN], [.05, .14, .05, -.2, .76, -.2, THORN], [.12, .05, .05, .36, .4, .49, THORN], [.12, .05, .05, -.28, .36, .49, THORN], [.09, .09, .09, -.34, .7, .2, FUNGUS]],
-    [[.34, .22, .3, -.2, .71, .05, RUIN], [.24, .16, .26, .16, .68, -.14, RUIN], [.18, .12, .16, .24, .66, .24, RUIN], [.2, .12, .2, -.1, .86, 0, RUIN], [.5, .03, .4, .1, .615, .1, MOLD]],
-    [[.1, .2, .1, -.2, .7, .1, 0xd8cba6], [.3, .1, .3, -.2, .84, .1, FUNGUS], [.16, .06, .16, -.2, .92, .1, FUNGUS], [.08, .12, .08, .18, .66, -.1, 0xd8cba6], [.22, .08, .22, .18, .76, -.1, FUNGUS], [.1, .4, .04, .1, .42, .49, MOLD], [.1, .24, .04, .24, .5, .49, MOLD], [.9, .04, .5, 0, .615, .24, MOLD]],
+    [[.5, .1, .5, 0, .65, 0, RUIN], [.36, .5, .36, 0, .94, 0, RUIN], [.2, .16, .34, -.08, 1.26, 0, RUIN], [.1, .1, .2, .1, 1.22, .05, RUIN], [.1, .5, .03, -.06, .9, .19, MOLD], [.06, .3, .03, .08, 1, .19, MOLD], [.22, .03, .2, .3, .615, .3, MOLD]],
+    [[.95, .07, .09, 0, .65, .2, THORN], [.09, .07, .8, -.2, .67, 0, THORN], [.07, .5, .06, .28, .36, .49, THORN], [.07, .34, .06, -.2, .44, .49, THORN], [.05, .16, .05, .1, .74, .2, THORN], [.05, .14, .05, -.2, .76, -.2, THORN], [.12, .05, .05, .36, .4, .49, THORN], [.1, .1, .1, -.34, .71, .2, CAPS3[0]], [.1, .1, .1, .3, .71, .2, CAPS3[0]], [.16, .03, .12, .2, .615, -.2, MOLD]],
+    [[.34, .22, .3, -.2, .71, .05, RUIN], [.24, .16, .26, .16, .68, -.14, RUIN], [.18, .12, .16, .24, .66, .24, RUIN], [.2, .12, .2, -.1, .86, 0, RUIN], [.3, .03, .16, .05, .615, .3, MOLD], [.08, .34, .03, .1, .44, .49, MOLD], [.06, .18, .03, .2, .52, .49, MOLD]],
+    ...CAPS3.map((c, n) => [[.1, .24, .1, -.16, .72, .1, STALK], [.36, .1, .36, -.16, .88, .1, c], [.22, .08, .22, -.16, .97, .1, c], [.07, .04, .07, -.24, .95, .24, PALE], [.07, .04, .07, -.04, .94, .2, PALE], [.08, .12, .08, .24, .66, -.14, STALK], [.24, .09, .24, .24, .76, -.14, CAPS3[(n + 1) % 3]], [.06, .08, .06, .22, .64, .28, STALK], [.16, .07, .16, .22, .71, .28, CAPS3[(n + 2) % 3]], [.1, .4, .03, .1, .42, .49, MOLD], [.07, .22, .03, .24, .51, .49, MOLD], [.3, .03, .12, .16, .615, .42, MOLD]]),
   ].map(merge),
   floor: [
-    [[.14, .1, .12, -.36, .05, -.36, RUIN], [.09, .07, .09, -.24, .035, -.4, RUIN], [.08, .05, .1, -.39, .025, -.22, RUIN]],
-    [[.05, .1, .05, .37, .05, .36, 0xd8cba6], [.14, .06, .14, .37, .12, .36, FUNGUS], [.04, .06, .04, .26, .03, .4, 0xd8cba6], [.1, .05, .1, .26, .08, .4, FUNGUS]],
-    [[.3, .04, .05, .28, .02, -.4, THORN], [.05, .04, .26, .4, .02, -.3, THORN], [.04, .12, .04, .28, .06, -.4, THORN]],
+    [[.14, .1, .12, -.36, .05, -.36, RUIN], [.09, .07, .09, -.24, .035, -.4, RUIN], [.16, .012, .05, -.3, .006, -.28, MOLD]],
+    ...CAPS3.map(c => [[.05, .1, .05, .37, .05, .36, STALK], [.15, .06, .15, .37, .12, .36, c], [.04, .06, .04, .26, .03, .41, STALK], [.1, .05, .1, .26, .08, .41, c]]),
+    [[.34, .012, .05, .26, .006, -.42, MOLD], [.05, .012, .22, .42, .006, -.32, MOLD], [.07, .012, .07, .28, .006, -.3, MOLD]],
   ].map(merge),
 } };
 function box(parent, m, w, h, d, x = 0, y = 0, z = 0, shade = true) {
@@ -296,7 +297,7 @@ const hood = new T.Group(), hat = new T.Group(), tops = { sprout: new T.Group(),
 const orb = body.getObjectByName('orb'), staff = body.getObjectByName('staff');
 
 /* ---------- board ---------- */
-let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], jets = [], arms = [], spikes = [], shrooms = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
+let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], jets = [], arms = [], spikes = [], shrooms = [], snakes = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
 scene.add(board);
 const X = i => i % S.w - (S.w - 1) / 2, Z = i => Math.floor(i / S.w) - (S.h - 1);
 const anims = [], bits = [];
@@ -325,7 +326,7 @@ function chestMesh(g) {
 let lush = false; // Every tile gets greenery, for the picture in the level picker.
 // The same tile always gets the same greenery.
 function grow(g, i, kind, odds) {
-  if (!theme.decor) return; const h = Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= odds && !lush) return;
+  if (!theme.decor) return; const h = Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= (theme.bog ? odds * 1.3 : odds) && !lush) return;
   const m = new T.Mesh(any2(DECOR[theme.decor][kind], h >>> 8), M.decor); m.receiveShadow = true; g.add(m);
 }
 const any2 = (a, n) => a[n % a.length];
@@ -339,9 +340,12 @@ function slimeMesh(i) {
 const UP = 1.75, lift = c => c === WR.SPIN - 1 ? 1.1 : c <= WR.SPIN - 2 && c >= WR.SPIN - 4 ? 0 : c === WR.SPIN - 5 ? .9 : UP;
 function spiderMesh(i, m) {
   const g = new T.Group(), b = new T.Group(); g.position.set(X(i), 0, Z(i)); g.add(b); g.userData.b = b; b.position.y = lift(m.c);
-  box(b, M.spider, .4, .26, .34, 0, .3, .12); box(b, M.spiderBack, .5, .38, .4, 0, .38, -.2); box(b, M.spider, .2, .4, .42, 0, .385, -.2);
-  for (const x of [-.1, .1]) box(b, M.spiderEye, .09, .09, .03, x, .34, .3, false);
-  for (const x of [-1, 1]) for (const z of [-.24, -.06, .1, .26]) { box(b, M.spider, .24, .06, .06, x * .28, .42, z, false); box(b, M.spider, .06, .42, .06, x * .41, .21, z * 1.25); }
+  const body = m.venom ? M.black : M.spider; // A poisonous one is black with red along its middle, and green eyes.
+  box(b, body, .4, .26, .34, 0, .3, .12);
+  if (m.venom) { box(b, body, .5, .38, .4, 0, .38, -.2); box(b, M.stripe, .2, .4, .44, 0, .39, -.2); box(b, M.stripe, .3, .395, .16, 0, .385, -.2); box(b, M.stripe, .13, .04, .2, 0, .43, .08); }
+  else { box(b, M.spiderBack, .5, .38, .4, 0, .38, -.2); box(b, M.spider, .2, .4, .42, 0, .385, -.2); }
+  for (const x of [-.1, .1]) box(b, m.venom ? M.venom : M.spiderEye, .09, .09, .03, x, .34, .3, false);
+  for (const x of [-1, 1]) for (const z of [-.24, -.06, .1, .26]) { box(b, body, .24, .06, .06, x * .28, .42, z, false); box(b, body, .06, .42, .06, x * .41, .21, z * 1.25); }
   box(b, M.web, .025, 7, .025, 0, 4, -.1, false); box(g, M.crackGap, .5, .012, .5, 0, .008, 0, false);
   if (m.key) { const k = itemMesh('k', i); k.position.set(0, -.02, .1); k.scale.setScalar(.8); k.name = 'key'; b.add(k); }
   return g;
@@ -424,10 +428,10 @@ function stab(e) {
 // A toadstool: it swells for a beat, then its cloud hangs over the floor around it. A burned one is only a stump.
 const SWELL = [1, 1.2, .82];
 function shroomMesh(m) {
-  const g = new T.Group(), b = new T.Group(), gas = new T.Group(), q = WR.stage(S, m), w = S.w; g.userData = { b, gas };
+  const g = new T.Group(), b = new T.Group(), gas = new T.Group(), q = WR.stage(S, m), w = S.w, cap = M.caps[(m.i * 7 + row(m.i) * 3) % 3]; g.userData = { b, gas, cap };
   box(g, M.stone, .95, SLAB, .95, 0, -SLAB / 2); box(g, M.stem, .34, m.gone ? .2 : .5, .34, 0, m.gone ? .1 : .25); if (m.gone) return g;
   b.position.y = .48; b.scale.set(SWELL[q], SWELL[q], SWELL[q]); g.add(b, gas);
-  box(b, M.cap, .84, .2, .84, 0, .1); box(b, M.cap, .64, .16, .64, 0, .27); box(b, M.cap, .36, .1, .36, 0, .39); box(b, M.venom, .5, .05, .5, 0, -.02, 0, false);
+  box(b, cap, .84, .2, .84, 0, .1); box(b, cap, .64, .16, .64, 0, .27); box(b, cap, .36, .1, .36, 0, .39); box(b, M.venom, .5, .05, .5, 0, -.02, 0, false);
   for (const [x, y, z] of [[-.22, .2, .28], [.2, .2, .3], [0, .35, .2], [-.3, .2, -.1], [.32, .2, 0], [.1, .44, 0]]) box(b, M.spot, .14, .07, .14, x, y, z, false);
   m.r.forEach((i, n) => { // One puff over every tile it reaches.
     const p = new T.Group(); p.position.set(i % w - m.i % w, 0, row(i) - row(m.i)); p.userData.gas = n + 1; gas.add(p);
@@ -447,6 +451,53 @@ let sickly = -1;
 function toxin(left) {
   if (left === sickly) return; sickly = left; const v = $('venom'); v.hidden = !left; $('fumes').style.opacity = left ? .35 + .65 * (1 - left / WR.VENOM) : 0;
   v.classList.toggle('low', left > 0 && left < 4); v.innerHTML = left ? Array.from({ length: WR.VENOM }, (_, n) => `<i class="${n < left ? 'on' : ''}"></i>`).join('') : ''; v.setAttribute('aria-label', left ? `Poisoned, ${left} beats left` : '');
+}
+// A snake: a chain of blocks laid along the tiles it has just crossed, head first. It keeps to the right of its path, so it can double back beside itself.
+const LINKS = 12;
+function snakeMesh(m) {
+  const g = new T.Group(); g.userData.path = [m.i, ...m.b]; g.userData.k = 1;
+  for (let n = 0; n < LINKS; n++) {
+    const b = new T.Group(), w = n ? .33 - Math.max(0, n - 5) * .038 : .4; g.add(b);
+    if (n) { box(b, n % 3 === 0 ? M.snakeDark : M.snake, w, w * .8, .24, 0, w * .4); box(b, M.snakeDark, w * .4, .03, .15, 0, w * .8 + .01, 0, false); continue; }
+    box(b, M.snake, .42, .26, .4, 0, .2, .04); box(b, M.snake, .3, .18, .2, 0, .17, .3); box(b, M.snakeDark, .2, .04, .36, 0, .34, 0, false);
+    for (const x of [-1, 1]) { box(b, M.snakeEye, .09, .1, .1, x * .17, .31, .16, false); box(b, M.black, .03, .1, .04, x * .17, .31, .205, false); box(b, M.bone, .04, .09, .04, x * .09, .07, .36, false); }
+    const t = new T.Group(); t.name = 'tongue'; t.position.set(0, .14, .4); box(t, M.stripe, .04, .02, .2, 0, 0, .08, false); for (const x of [-.03, .03]) box(t, M.stripe, .025, .02, .08, x, 0, .2, false); b.add(t);
+  }
+  crawl(g, 0); return g;
+}
+// Lays the links out behind the head, which is k of the way into its newest tile.
+function crawl(g, t) {
+  const { path: p, k } = g.userData, side = .13;
+  g.children.forEach((b, n) => {
+    const q = Math.min(p.length - 1.001, 1 - k + n * .19), i = Math.floor(q), f = q - i, [x1, z1, x2, z2] = [X(p[i]), Z(p[i]), X(p[i + 1]), Z(p[i + 1])];
+    let dx = x1 - x2, dz = z1 - z2; if (!dx && !dz) dz = 1; // Facing the way it goes.
+    const wave = Math.sin(t * 7 + q * 4.2) * .1 * Math.min(1, n / 3) - side; b.position.set(x1 + (x2 - x1) * f + dz * wave, n ? 0 : .03 + Math.sin(t * 3) * .02, z1 + (z2 - z1) * f - dx * wave);
+    const a = Math.atan2(dx, dz); b.rotation.y += Math.atan2(Math.sin(a - b.rotation.y), Math.cos(a - b.rotation.y)) * (t ? .35 : 1);
+  });
+  const o = g.children[0].getObjectByName('tongue'); o.visible = Math.sin(t * 2.3 + g.id) > .2; o.scale.z = .6 + Math.abs(Math.sin(t * 16)) * .5;
+}
+function slitherOn(e) {
+  snakes.forEach((g, n) => {
+    if (!g || !g.parent) return; const u = g.userData, now = e.c[n]; if (now[0] === u.path[0]) return;
+    u.path = [now[0], ...u.path.slice(0, 3)]; u.k = 0; if (away(now[0]) < 5 && S.beat % 3 === 0) SFX.slither();
+    tween(PACE * .97, k => { u.k = k; if (still) crawl(g, 0); }, 0, true);
+  });
+}
+// A bog in the top of a wall: glowing poison behind a rim of stone, which is left out where the next wall is a bog too.
+const hash = (x, y) => { let h = Math.imul(x + 31, 374761393) ^ Math.imul(y + 17, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return (h ^ h >>> 16) >>> 0; };
+function boggy(i) {
+  if (!theme.bog || i < 0 || S.t[i] !== '#' || S.shrooms.some(m => m.i === i)) return false; const x = i % S.w, y = row(i), up = S.h - 1 - y;
+  return hash(x >> 1, up >> 1) % 100 < 20 || hash(x, up + 99) % 100 < 5;
+}
+function bogMesh(g, i) {
+  const h = hash(i, 5), y = SLAB * 2; box(g, M.bog, 1, .05, 1, 0, y + .02, 0, false);
+  for (const [d, x, z] of [['left', -1, 0], ['right', 1, 0], ['up', 0, -1], ['down', 0, 1]]) if (!boggy(d === 'left' && i % S.w === 0 || d === 'right' && i % S.w === S.w - 1 ? -1 : WR.at(S, i, WR.DIRS[d]))) {
+    box(g, M.post, x ? .14 : .96, .14, z ? .14 : .96, x * .41, y + .05, z * .41);
+    if (d === 'down') for (const [q, len] of [[-.24, .34], [-.1, .18], [.2, .5]]) if (h >> Math.abs(q * 50) & 1) { box(g, M.scum, .1, len, .03, q, y + .08 - len / 2, .495, false); box(g, M.scum, .1, .02, .16, q, y + .125, .42, false); } // Runs down the front.
+  }
+  for (const [s, x, z] of [[.16, -.16, .12], [.1, .2, -.14], [.12, .1, .22]].slice(0, 1 + h % 3)) box(g, M.scum, s, s * .7, s, x, y + .05, z, false).userData.bubble = s;
+  if (h % 5 < 2) { const c = M.caps[h % 3]; box(g, M.stem, .1, .26, .1, .16, y + .15, .02); box(g, c, .36, .1, .36, .16, y + .31, .02); box(g, c, .22, .08, .22, .16, y + .4, .02); box(g, M.spot, .07, .04, .07, .08, y + .37, .14, false); box(g, M.spot, .07, .04, .07, .26, y + .37, .1, false); }
+  else if (h % 5 === 2) for (const [x, z, q] of [[-.2, -.2, .4], [-.12, -.26, .55], [-.26, -.12, .3]]) { box(g, M.snakeDark, .04, q, .04, x, y + q / 2, z); box(g, M.caps[0], .07, .13, .07, x, y + q, z); }
 }
 // A cobweb strung across a lane.
 function webMesh() {
@@ -469,7 +520,7 @@ function tileMesh(c, i) {
   const q = S.shrooms.findIndex(m => m.i === i);
   if (c === '#' && q >= 0) { g.add(shrooms[q] = shroomMesh(S.shrooms[q])); return g; }
   if (c === '#') {
-    const w = new T.Mesh(wallGeo, M.wall), j = S.jets.findIndex(m => m.i === i), a = S.arms.findIndex(m => m.i === i && !m.gone); w.castShadow = w.receiveShadow = true; g.add(w); if (a >= 0) g.add(arms[a] = armMesh(S.arms[a])); if (j < 0) { if (a < 0) grow(g, i, 'wall', 34); } else g.add(jets[j] = jetMesh(S.jets[j]));
+    const w = new T.Mesh(wallGeo, M.wall), j = S.jets.findIndex(m => m.i === i), a = S.arms.findIndex(m => m.i === i && !m.gone); w.castShadow = w.receiveShadow = true; g.add(w); if (a >= 0) g.add(arms[a] = armMesh(S.arms[a])); if (j < 0) { if (a < 0) boggy(i) ? bogMesh(g, i) : grow(g, i, 'wall', 34); } else g.add(jets[j] = jetMesh(S.jets[j]));
     return g;
   }
   const kind = c === '=' ? 'tough' : c === 'i' ? 'ice' : 'stone';
@@ -502,7 +553,7 @@ function tileMesh(c, i) {
     box(g, M.venom, .78, .03, .78, 0, .005, 0, false); box(g, M.venom, .9, .024, .5, 0, .003, 0, false); box(g, M.venom, .5, .024, .9, 0, .003, 0, false);
     for (const [s, x, z] of [[.16, -.18, .1], [.11, .2, -.2], [.13, .14, .24], [.08, -.24, -.24]]) { const b = box(g, M.froth, s, s * .7, s, x, .03, z, false); b.userData.bubble = s; }
   }
-  else if (S.shrooms.some(m => m.r.includes(i))) for (const [s, x, z] of [[.1, -.3, .24], [.07, .3, -.28], [.08, .26, .32], [.06, -.24, -.34], [.07, .02, -.12]]) box(g, M.venom, s, .014, s, x, .008, z, false); // Spores show how far the cloud reaches.
+  else if (S.shrooms.some(m => m.r.includes(i))) { box(g, M.spore, .8, .01, .8, 0, .004, 0, false); for (const [s, x, z] of [[.1, -.3, .24], [.07, .3, -.28], [.08, .26, .32], [.06, -.24, -.34], [.07, .02, -.12]]) box(g, M.venom, s, .018, s, x, .01, z, false); } // Spores show how far the cloud reaches.
   if (c === 'b') { g.position.y = -1.5; }
   if (c === 'G') { const d = box(g, M.gate, .92, .95, .24, 0, .47); d.name = 'gate'; }
   if (c === 'p') { box(g, M.iron, .66, .05, .66, 0, .02); box(g, M.plate, .5, .1, .5, 0, .06).name = 'plate'; }
@@ -541,9 +592,10 @@ function addRow(y) {
     S.graves.forEach((m, n) => { if (m.i === i && !m.gone && tiles[i]) tiles[i].add(graves[n] = graveMesh(m)); });
     S.spikes.forEach((m, n) => { if (m.i === i && tiles[i]) tiles[i].add(spikes[n] = spikeMesh(m)); });
   }
+  S.snakes.forEach((m, n) => { if (!snakes[n] && !m.gone && row(m.i) >= y) board.add(snakes[n] = snakeMesh(m)); }); // It may have crossed into a row that is already there.
 }
 function build(keep) { // keep: a rewind, so rows already seen stay.
-  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = []; jets = []; arms = []; spikes = []; shrooms = [];
+  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = []; jets = []; arms = []; spikes = []; shrooms = []; snakes = [];
   const at = row(S.pos) - AHEAD; end = S.h; top = S.safe ? 0 : Math.max(0, keep ? Math.min(top, at) : at);
   for (let y = end - 1; y >= top; y--) addRow(y);
 }
@@ -660,6 +712,7 @@ async function play(ev) {
     if (e.k === 'jets') { breathe(e); continue; }
     if (e.k === 'arms') { reachOut(e); continue; }
     if (e.k === 'spikes') { stab(e); continue; }
+    if (e.k === 'snakes') { slitherOn(e); continue; }
     if (e.k === 'puffs') { puff(e); continue; }
     if (e.k === 'venom') { toxin(e.left); if (e.left) { SFX.tick(); burst(wiz.position.x, .9, wiz.position.z, M.venom, 3, 1.6); } continue; }
     if (e.k === 'sick') { toxin(e.left); SFX.sick(); say('Poisoned! Find an antidote!'); burst(X(e.i), .4, Z(e.i), M.venom, 14, 2.4); continue; }
@@ -671,7 +724,7 @@ async function play(ev) {
     }
     if (e.k === 'web') { SFX.web(); say('Stuck in a web!'); }
     if (e.k === 'hold') { const me = run; await tween(PACE, k => { body.rotation.z = Math.sin(k * Math.PI * 4) * .13; body.scale.y = 1 - Math.sin(k * Math.PI) * .06; }, 0, true); if (me !== run) return; body.rotation.z = 0; if (!e.left) { unweb(e.i, M.web); say(''); } }
-    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.arms.forEach(n => { const g = arms[n]; arms[n] = null; if (g) { const a = g.userData.arm, L = a.userData.len; burst(X(S.arms[n].i), .5, Z(S.arms[n].i), M.limb, 14, 2.6); tween(260, k => { a.userData.len = L * (1 - k); sway(a, k); }); } }); e.shrooms.forEach(n => { const g = shrooms[n]; shrooms[n] = null; if (g) { const { b, gas } = g.userData; gas.visible = false; burst(X(S.shrooms[n].i), .6, Z(S.shrooms[n].i), M.cap, 14, 2.6); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b, gas)); } }); e.spiders.forEach(unhook); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
+    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.arms.forEach(n => { const g = arms[n]; arms[n] = null; if (g) { const a = g.userData.arm, L = a.userData.len; burst(X(S.arms[n].i), .5, Z(S.arms[n].i), M.limb, 14, 2.6); tween(260, k => { a.userData.len = L * (1 - k); sway(a, k); }); } }); e.shrooms.forEach(n => { const g = shrooms[n]; shrooms[n] = null; if (g) { const { b, gas } = g.userData; gas.visible = false; burst(X(S.shrooms[n].i), .6, Z(S.shrooms[n].i), g.userData.cap, 14, 2.6); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b, gas)); } }); e.snakes.forEach(n => { const g = snakes[n]; snakes[n] = null; if (g) { g.userData.path.forEach(i => burst(X(i), .3, Z(i), M.snake, 6, 2.4)); tween(260, k => g.scale.y = 1 - k * .98).then(() => board.remove(g)); } }); e.spiders.forEach(unhook); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
     if (e.k === 'step' || e.k === 'slide' || e.k === 'ride' || e.k === 'blink') spring(e.i);
     if (e.k === 'chest') take(x, z);
     if (e.k === 'fall') { drop(e.i); SFX.fall(); }
@@ -734,7 +787,7 @@ const lanes = () => lvl >= 0 && !!LEVELS[lvl].parts;
 const far = () => lanes() ? S.h - 2 - row(S.pos) : S.crossed;
 const farText = () => `You crossed ${far()} of ${S.goal} tiles.`;
 // Every way to die says what did it.
-const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', tentacle: 'A tentacle dragged you under.', spikes: 'You were caught on the spikes.', poison: 'The poison got you before you found an antidote.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' }, WET = { gap: 'The rotten planks broke under you.', abyss: 'You fell into the deep water.' };
+const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', tentacle: 'A tentacle dragged you under.', spikes: 'You were caught on the spikes.', snake: 'A snake sank its fangs into you.', poison: 'The poison got you before you found an antidote.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' }, WET = { gap: 'The rotten planks broke under you.', abyss: 'You fell into the deep water.' };
 // A swipe made a tile early still turns him at the next tile. Not if a trap is waiting there and he is safe here: then he stops short of it.
 function soon(dir) {
   const n = WR.move(S, heading);
@@ -801,8 +854,8 @@ let picking = false; const vistas = {};
 // The doorway of a level in its own colours. Levels that look alike share one picture.
 function vista(l, n) {
   const shut = n >= READY, id = `${l.theme} ${shut}`; if (vistas[id]) return vistas[id];
-  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'], forge: ['##E##', 'f..^#', '#h*^#'], sea: ['##E##', 'T..y#', ' |*| '], raze: ['##E##', 'q..u#', '#*.+#'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); S.beat = WR.ROUND - 2; paint(l.theme); lush = true;
-  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); }); S.spikes.forEach(m => { const s = spikeMesh(m); s.position.set(X(m.i), 0, Z(m.i)); g.add(s); }); if (theme.water) box(g, M.sea, 14, .1, 14, 0, SEA + .2, 0, false);
+  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'], forge: ['##E##', 'f..^#', '#h*^#'], sea: ['##E##', 'T..y#', ' |*| '], raze: ['###E###', '#q...z#', '##J..##'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); S.beat = WR.ROUND - 2; paint(l.theme); lush = true;
+  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.snakes.forEach(m => { m.i = S.w * 2 + 2; m.b = [m.i + 1, m.i + 2]; g.add(snakeMesh(m)); }); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); }); S.spikes.forEach(m => { const s = spikeMesh(m); s.position.set(X(m.i), 0, Z(m.i)); g.add(s); }); if (theme.water) box(g, M.sea, 14, .1, 14, 0, SEA + .2, 0, false);
   g.children.forEach(m => m.position.z += 1.2); const pic = photo(g, 2.5, .55, 640, theme.abyss); S = was; lush = false; return vistas[id] = pic;
 }
 const css = (c, k = 1) => '#' + new T.Color(c).multiplyScalar(k).getHexString();
@@ -855,7 +908,7 @@ function drips(long) {
   for (let x = 0, n = 0; x < 324; x += 12, n++) { const h = [13, 18, 11, 16, 21, 12][n % 6]; s += rect(x, 2, 12, h, V) + rect(x, h, 12, 2, D) + (n % 3 ? '' : rect(x + 3, 5, 4, 3, F)); }
   return svg(324, 460, s);
 }
-const CAPS = () => svg(180, 26, [[4, 26, 20], [34, 18, 13], [58, 12, 8], [98, 20, 15]].map(([x, w, h]) => rect(x + w / 2 - 3, 26 - h, 6, h, css(0xd8cba6)) + rect(x, 26 - h, w, h * .4, css(0x8f3fb0)) + rect(x + 3, 26 - h - 3, w - 6, 3, css(0x8f3fb0)) + rect(x + 4, 27 - h, 4, 3, css(0xf0e2c8)) + rect(x + w - 7, 28 - h, 3, 3, css(0xf0e2c8))).join(''));
+const CAPS = () => svg(180, 26, [[4, 26, 20, 0], [34, 18, 13, 1], [58, 12, 8, 2], [98, 20, 15, 2]].map(([x, w, h, k]) => rect(x + w / 2 - 3, 26 - h, 6, h, css(STALK)) + rect(x, 26 - h, w, h * .4, css(CAPS3[k])) + rect(x + 3, 26 - h - 3, w - 6, 3, css(CAPS3[k])) + rect(x + 4, 27 - h, 4, 3, css(PALE)) + rect(x + w - 7, 28 - h, 3, 3, css(PALE))).join(''));
 const GROWTHS = { blight: `<i>${drips([[8, 130], [30, 60], [66, 34], [112, 26]])}</i><i>${drips([[8, 84], [34, 108], [90, 30]])}</i><i>${CAPS()}</i><i>${CAPS()}</i>`, reef: `<i>${kelp([[6, 150], [32, 32], [76, 34]])}</i><i>${kelp([[6, 96], [28, 44], [96, 30]])}</i><i>${GRASP()}</i><i>${GRASP()}</i>`, coals: `<i>${chains([[6, 130], [90, 14]])}</i><i>${chains([[6, 74]])}</i><i>${FLAMES()}</i><i>${FLAMES()}</i>`, frost: `<i>${frost([[4, 120], [18, 74], [44, 30], [70, 36], [108, 32]])}</i><i>${frost([[6, 84], [18, 112], [52, 34], [92, 30]])}</i><i>${DRIFT()}</i><i>${DRIFT()}</i>`, green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
 function openLevels() { picking = true; want = null; say(''); $('levels').hidden = false; document.body.classList.add('shop'); showLevel(); }
 function showLevel() {
@@ -927,7 +980,7 @@ function wandHelps() {
 }
 async function fall(me, dir, hit) {
   const by = hit ? S.by : 'abyss';
-  over = true; toxin(0); hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember, tentacle: M.limb, spikes: M.spike, poison: M.venom }[by] || M.slime, 16, 3); }
+  over = true; toxin(0); hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember, tentacle: M.limb, spikes: M.spike, snake: M.snake, poison: M.venom }[by] || M.slime, 16, 3); }
   if (dir) { // He runs off the edge himself, and the tile he left goes too.
     const d = WR.DIRS[dir], x = wiz.position.x, z = wiz.position.z;
     await tween(PACE * .8, k => wiz.position.set(x + d[0] * k, Math.sin(k * Math.PI) * .12, z + d[1] * k), 0, true); if (me !== run) return;
@@ -1040,7 +1093,7 @@ function frame(now) {
   for (let i = bits.length; i--;) { const p = bits[i]; p.t += dt; const s = dt / 1000; p.v[1] -= 9 * s; p.b.position.x += p.v[0] * s; p.b.position.y += p.v[1] * s; p.b.position.z += p.v[2] * s; p.b.scale.setScalar(Math.max(.001, .09 * (1 - p.t / 700))); if (p.t > 700) { scene.remove(p.b); bits.splice(i, 1); } }
   const t = now / 1000;
   if (!still) {
-    const wob = o => { const u = o.userData; if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.len) sway(o, t); if (u.belt) o.position.z = (t * 1.4 % .48) - .24; if (u.fire >= 0) { o.scale.y = 1 + Math.sin(t * 23 + u.fire * 2 + o.id) * .22; o.scale.x = 1 + Math.sin(t * 31 + u.fire) * .1; } if (u.gas) { o.position.y = Math.sin(t * 2.2 + u.gas * 1.7) * .07; o.rotation.y = Math.sin(t * .9 + u.gas) * .35; } if (u.bubble) o.scale.y = u.bubble * (.3 + .6 * Math.abs(Math.sin(t * 1.8 + o.id))); if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
+    const wob = o => { const u = o.userData; if (u.path) crawl(o, t || .01); if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.len) sway(o, t); if (u.belt) o.position.z = (t * 1.4 % .48) - .24; if (u.fire >= 0) { o.scale.y = 1 + Math.sin(t * 23 + u.fire * 2 + o.id) * .22; o.scale.x = 1 + Math.sin(t * 31 + u.fire) * .1; } if (u.gas) { o.position.y = Math.sin(t * 2.2 + u.gas * 1.7) * .07; o.rotation.y = Math.sin(t * .9 + u.gas) * .35; } if (u.bubble) o.scale.y = u.bubble * (.3 + .6 * Math.abs(Math.sin(t * 1.8 + o.id))); if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
     board.traverse(wob); orb.rotation.y = t * 1.5;
     if (mode === 'ready' || mode === 'blocked') body.scale.y = 1 + Math.sin(t * 3) * .015;
   }
@@ -1057,7 +1110,7 @@ function frame(now) {
 }
 // Keeps a run going when a new version of the page is published.
 function snap() { try { window.claude?.hot?.snapshot(() => ({ lvl, S })); } catch (e) {} }
-const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], poison: 0, beat: 0, heat: 0, ...d.S } : null); requestAnimationFrame(frame); };
+const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], snakes: [], poison: 0, beat: 0, heat: 0, ...d.S } : null); requestAnimationFrame(frame); };
 photos(); hide();
 window.WizardRun = { caveLoop, get cave() { return caveGain && { on: ac.state, level: caveGain.gain.value }; }, load, VIEW, swipeDir, get chest() { return chest; }, steer, useWand, rend, scene, cam, get state() { return { lvl, S, mode, over, save }; } };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);

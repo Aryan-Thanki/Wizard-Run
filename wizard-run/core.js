@@ -7,6 +7,8 @@
 //   m n slime (hops right / left along its row, one tile per beat, and turns at walls and gaps)
 //   w cobweb (holds him for three beats)   x cracked floor (a trap: drops the moment he steps on it, unless the feather wand holds it)
 //   s spider on a thread (drops when he lines up with it, then climbs back)   K the same, carrying a key
+//   z the same, but its bite poisons him instead of killing him
+//   j J snake (sets off right / left, three tiles long, one tile per beat; follows corners round, and turns back at walls, gaps and doorways)
 //   r R grave (a skeleton climbs out and sinks back on a steady beat; R is half a round behind r)
 //   < > ^ v belt (carries him its way, as fast as ice, and turns him)   h hot iron (burns him if he stands on it for two beats)
 //   f F furnace in a wall (breathes fire over three tiles on its open side on a steady beat; F is half a round behind f)
@@ -35,13 +37,14 @@
   // need: tiles the wizard must stand on (the start counts) before the exit opens.
   function parse(rows, safe, need = 0) {
     const w = Math.max(...rows.map(r => r.length)), h = rows.length;
-    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], poison: 0, beat: 0, heat: 0, face: null, hot: false };
+    const s = { w, h, t: [], it: [], pos: 0, keys: 0, gems: 0, won: false, safe: !!safe, feather: 0, need, crossed: 1, coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], snakes: [], poison: 0, beat: 0, heat: 0, face: null, hot: false };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = rows[y][x] || ' ', i = y * w + x;
       s.it[i] = '*kCo+'.includes(c) ? c : '';
-      s.t[i] = 'S*kCo+mnsKrRyY'.includes(c) ? '.' : c;
+      s.t[i] = 'S*kCo+mnsKzjJrRyY'.includes(c) ? '.' : c;
       if (c === 'm' || c === 'n') s.mobs.push({ i, d: c === 'm' ? 1 : -1 });
-      if (c === 's' || c === 'K') s.spiders.push({ i, c: 0, key: c === 'K' });
+      if (c === 's' || c === 'K' || c === 'z') s.spiders.push({ i, c: 0, key: c === 'K', venom: c === 'z' });
+      if (c === 'j' || c === 'J') s.snakes.push({ i, d: c === 'j' ? 1 : -1, b: [i, i] });
       if (c === 'r' || c === 'R') s.graves.push({ i, o: c === 'R' ? ROUND / 2 : 0 });
       if (c === 'f' || c === 'F') { s.jets.push({ i, o: c === 'F' ? ROUND / 2 : 0 }); s.t[i] = '#'; }
       if (c === 't' || c === 'T') { s.arms.push({ i, o: c === 'T' ? ROUND / 2 : 0 }); s.t[i] = '#'; }
@@ -58,15 +61,18 @@
       m.r = [];
       for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) { const n = at(s, m.i, [dx, dy]); if (n >= 0 && n !== m.i && !' #GE'.includes(s.t[n])) m.r.push(n); }
     }
+    // A row with a single open tile is a doorway, and snakes stay on their side of it.
+    s.door = rows.map(r => [...r].filter(c => !' #'.includes(c)).length < 2);
+    for (const m of s.snakes) { m.run = []; for (let n = 0; n < 2 * ROUND; n++) { slither(s, m); m.run.push(m.i); } } // One full round, so its body lies behind it from the start. run: the tiles it visits.
     return s;
   }
-  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })), graves: s.graves.map(m => ({ ...m })), arms: s.arms.map(m => ({ ...m })), shrooms: s.shrooms.map(m => ({ ...m })) });
+  const clone = s => ({ ...s, t: s.t.slice(), it: s.it.slice(), mobs: s.mobs.map(m => ({ ...m })), spiders: s.spiders.map(m => ({ ...m })), graves: s.graves.map(m => ({ ...m })), arms: s.arms.map(m => ({ ...m })), shrooms: s.shrooms.map(m => ({ ...m })), snakes: s.snakes.map(m => ({ ...m })) });
 
   // The rows of a level. One made of parts (bottom part first) has each part mirrored or not, as rnd decides, so no two runs are alike.
   // Parts join on the middle column only, so each can be checked on its own. Also returns the chest spots, lowest first.
   function layout(l, rnd = () => 1) {
     if (!l.parts) return { map: l.map, chests: l.chests || [] };
-    const swap = { m: 'n', n: 'm', '<': '>', '>': '<' }, map = l.parts.map(p => rnd() < .5 ? p.map(r => [...r].reverse().map(c => swap[c] || c).join('')) : p).reverse().flat(), chests = [];
+    const swap = { m: 'n', n: 'm', j: 'J', J: 'j', '<': '>', '>': '<' }, map = l.parts.map(p => rnd() < .5 ? p.map(r => [...r].reverse().map(c => swap[c] || c).join('')) : p).reverse().flat(), chests = [];
     for (let y = map.length; y--;) { const x = map[y].indexOf('c'); if (x >= 0) { chests.push([x, y]); map[y] = map[y].replace('c', '.'); } }
     return { map, chests };
   }
@@ -87,9 +93,9 @@
     else { s.t[i] = ' '; ev.push({ k: 'fall', i }); }
   }
   // True while time matters even when he stands still.
-  const live = s => s.mobs.length > 0 || s.spiders.length > 0 || s.graves.length > 0 || s.jets.length > 0 || s.arms.length > 0 || s.spikes.length > 0 || s.shrooms.length > 0 || s.poison > 0 || s.hot;
+  const live = s => s.mobs.length > 0 || s.snakes.length > 0 || s.spiders.length > 0 || s.graves.length > 0 || s.jets.length > 0 || s.arms.length > 0 || s.spikes.length > 0 || s.shrooms.length > 0 || s.poison > 0 || s.hot;
   // One beat for everything that moves by itself.
-  function beat(s, a, b, ev, how) { s.beat++; slimes(s, a, b, ev, how); spiders(s, b, ev); graves(s, b, ev); jets(s, b, ev); sea(s, b, ev); venom(s, b, ev); }
+  function beat(s, a, b, ev, how) { s.beat++; venom(s, b, ev); slimes(s, a, b, ev, how); snakes(s, a, b, ev); spiders(s, b, ev); graves(s, b, ev); jets(s, b, ev); sea(s, b, ev); }
   // True while a furnace is breathing fire over tile b. One whose wall was turned into floor is out.
   const burning = (s, b) => s.jets.some(m => s.t[m.i] === '#' && stage(s, m) === 2 && m.r.includes(b));
   function jets(s, b, ev) {
@@ -122,10 +128,11 @@
   // Sliding is quicker than a beat, so between beats he can only run into what is already there.
   function bump(s, b, ev) {
     const hit = (list, by, on) => { if (!s.dead && list.some(m => !m.gone && m.i === b && on(m))) { s.dead = true; s.by = by; } };
-    hit(s.mobs, 'slime', () => true); hit(s.spiders, 'spider', m => down(m.c)); hit(s.graves, 'skeleton', m => stage(s, m) === 2);
+    hit(s.mobs, 'slime', () => true); hit(s.spiders, 'spider', m => !m.venom && down(m.c)); hit(s.graves, 'skeleton', m => stage(s, m) === 2);
     if (!s.dead && burning(s, b)) { s.dead = true; s.by = 'fire'; }
     const by = s.dead ? null : caught(s, b); if (by) { s.dead = true; s.by = by; }
-    if (clouded(s, b)) sicken(s, b, ev);
+    if (clouded(s, b) || s.spiders.some(m => m.venom && !m.gone && m.i === b && down(m.c))) sicken(s, b, ev);
+    hit(s.snakes.flatMap(m => [m.i, ...m.b].map(i => ({ i, gone: m.gone }))), 'snake', () => true);
   }
   // In line with him along a lane, with no wall or gate in between.
   function sees(s, i, b) {
@@ -141,7 +148,7 @@
       if (m.gone) continue;
       if (m.c > 0) m.c--; else if (sees(s, m.i, b)) m.c = SPIN;
       if (m.c === SPIN - 2) lay(s, m, ev); // It leaves the key where it lands.
-      if (down(m.c) && m.i === b && !s.dead) { s.dead = true; s.by = 'spider'; }
+      if (down(m.c) && m.i === b && !s.dead) { if (m.venom) sicken(s, b, ev); else { s.dead = true; s.by = 'spider'; } }
     }
     ev.push({ k: 'spiders', i: b, c: s.spiders.map(m => m.c) });
   }
@@ -159,6 +166,20 @@
       if (m.i === b) { s.dead = true; s.by = 'slime'; }
     }
     ev.push({ k: 'mobs', i: b, how, from, to: s.mobs.map(m => m.i) });
+  }
+  // One beat for a snake: straight on if it can, round a corner if only one side is open, otherwise back over itself.
+  function slither(s, m) {
+    const ok = d => { const n = m.i + d, y = Math.floor(n / s.w); return n >= 0 && n < s.t.length && (Math.abs(d) > 1 || y === Math.floor(m.i / s.w)) && '.=pu-|'.includes(s.t[n]) && !s.door[y]; };
+    if (!ok(m.d)) { const side = (Math.abs(m.d) === 1 ? [s.w, -s.w] : [1, -1]).filter(ok); m.d = side.length === 1 ? side[0] : -m.d; }
+    if (ok(m.d)) { m.b = [m.i, m.b[0]]; m.i += m.d; }
+  }
+  function snakes(s, a, b, ev) {
+    if (!s.snakes.length) return;
+    for (const m of s.snakes) {
+      if (m.gone) continue;
+      const was = m.i; slither(s, m); if (!s.dead && (m.i === b || m.b.includes(b) || was === b && m.i === a)) { s.dead = true; s.by = 'snake'; }
+    }
+    ev.push({ k: 'snakes', i: b, c: s.snakes.map(m => [m.i, ...m.b]) });
   }
   // Travel from the current tile to n, then resolve whatever is there.
   function go(s, n, d, ev, how) {
@@ -232,22 +253,23 @@
     s.t[n] = '.';
     return { s, ev: [{ k: 'conjure', i: n }] };
   }
-  // Fire: burns every cobweb, slime, spider and skeleton up to four tiles ahead, as far as the first wall or gate. A tentacle in that wall burns too, and so does a toadstool.
+  // Fire: burns every cobweb, slime, snake, spider and skeleton up to four tiles ahead, as far as the first wall or gate. A tentacle in that wall burns too, and so does a toadstool.
   function burn(s0, dir) {
-    const s = clone(s0), ev = [], e = { k: 'burn', i: s.pos, path: [], webs: [], slimes: [], spiders: [], graves: [], arms: [], shrooms: [] };
+    const s = clone(s0), ev = [], e = { k: 'burn', i: s.pos, path: [], webs: [], slimes: [], spiders: [], graves: [], arms: [], shrooms: [], snakes: [] };
     for (let n = 1; n <= 4; n++) {
       const i = at(s, s.pos, DIRS[dir], n); if (i < 0) break;
       if ('#G'.includes(s.t[i])) { s.arms.forEach((m, k) => { if (m.i === i && !m.gone && m.r.includes(at(s, i, DIRS[dir], -1))) { m.gone = true; e.arms.push(k); } }); s.shrooms.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.shrooms.push(k); } }); break; }
       e.path.push(i); if (s.t[i] === 'w') { s.t[i] = '.'; e.webs.push(i); }
       s.mobs.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.slimes.push(k); } });
+      s.snakes.forEach((m, k) => { if ([m.i, ...m.b].includes(i) && !m.gone) { m.gone = true; e.snakes.push(k); } });
       s.spiders.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.spiders.push(k); lay(s, m, ev); } });
       s.graves.forEach((m, k) => { if (m.i === i && !m.gone) { m.gone = true; e.graves.push(k); } });
     }
-    return e.webs.length + e.slimes.length + e.spiders.length + e.graves.length + e.arms.length + e.shrooms.length ? { s, ev: [e, ...ev] } : null;
+    return e.webs.length + e.slimes.length + e.spiders.length + e.graves.length + e.arms.length + e.shrooms.length + e.snakes.length ? { s, ev: [e, ...ev] } : null;
   }
   // True where something can hurt or hold him on tile i, now or later: a good place to stop short of.
   function risky(s, i) {
-    if ('xhwu'.includes(s.t[i]) || [...s.spikes, ...s.graves, ...s.spiders].some(m => m.i === i && !m.gone)) return true;
+    if ('xhwu'.includes(s.t[i]) || [...s.spikes, ...s.graves, ...s.spiders].some(m => m.i === i && !m.gone) || s.snakes.some(m => !m.gone && m.run.includes(i))) return true;
     if ([...s.jets, ...s.arms, ...s.shrooms].some(m => !m.gone && s.t[m.i] === '#' && m.r.includes(i))) return true;
     return s.mobs.some(m => { if (m.gone || Math.floor(m.i / s.w) !== Math.floor(i / s.w)) return false; for (let n = Math.min(m.i, i); n <= Math.max(m.i, i); n++) if (!'.=ip-|'.includes(s.t[n])) return false; return true; });
   }
