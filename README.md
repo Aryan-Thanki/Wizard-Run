@@ -2,6 +2,8 @@
 
 A blocky 3D dungeon puzzle game for Android. A small wizard never stops running, every floor tile falls away behind him, and the path ahead only rises out of the dark as he gets near. Swipe to turn, avoid the dead ends and reach the door.
 
+It takes inspiration from [The Quest Keeper](https://apps.apple.com/us/app/the-quest-keeper/id970721313), a 2015 mobile game by Tyson Ibele.
+
 **Wizard Run is designed as a mobile app.** It is built around swipes, a full-screen phone display and vibration. The game itself is written with web technology, so it also runs in a desktop browser, which is the quickest way to try it or work on it.
 
 The game is in development: 12 chambers exist, and the first seven are open to play.
@@ -84,5 +86,7 @@ It is built with the Android Gradle Plugin 9.5.3 and the included Gradle 9.9.4 w
 There are more notes on editing the game in [wizard-run/README.md](wizard-run/README.md).
 
 ## Credits
+
+Wizard Run is inspired by [The Quest Keeper](https://apps.apple.com/us/app/the-quest-keeper/id970721313) by Tyson Ibele. It is a separate project, not affiliated with or endorsed by its creator.
 
 [Three.js](https://threejs.org) is used under the MIT License; see [wizard-run/three.LICENSE](wizard-run/three.LICENSE).
