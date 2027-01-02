@@ -6,7 +6,7 @@ let save = { open: 0, pick: 0, gems: {}, wand: -1, outfit: 0, wands: [], outfits
 try { save = { ...save, ...JSON.parse(localStorage.getItem('wizard-run') || '{}') }; if (save.v !== 4) { if (save.v !== 3) save.gems = {}; Object.assign(save, { wand: -1, outfit: 0, wands: [], outfits: [0], stash: null, v: 4 }); } } catch (e) {}
 if (save.pick >= LEVELS.length) save.pick = 0;
 const store = () => { try { localStorage.setItem('wizard-run', JSON.stringify(save)); } catch (e) {} };
-const READY = 7;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
+const READY = 8;      // Chambers playable so far. The rest stay sealed until they are redesigned for running.
 const SCALE = .75;    // Size of the dungeon on screen. Lower is further away.
 const VIEW = { tilt: 34, turn: 24, lead: 3.6 }; // Camera: degrees above the floor, degrees round to the right, and how far past the wizard it looks.
 const PACE = 267;     // Milliseconds per tile while running.
@@ -38,7 +38,9 @@ const THEMES = {
   catacombs: { stone: 0x8996a8, ice: 0x7fd4f2, wall: 0x3f5672, post: 0x3f5672, abyss: 0x03070d, mist: [0x8fb4d6, 0x5f86ad, 0x3f5f85], dust: 0xf2faff, dustGlow: .8, decor: 'frost' },
   forge: { stone: 0x8f8580, wall: 0x643c33, post: 0x643c33, abyss: 0x0c0402, mist: [0xe0702a, 0xb04418, 0x7a2a10], dust: 0xffa548, dustGlow: .95, rise: true, decor: 'coals' }, // rise: its dust floats up, as embers do.
   sea: { stone: 0x86aca4, wall: 0x2f6470, post: 0x2f6470, abyss: 0x02090d, mist: [0x3f9aa8, 0x2a7486, 0x1c5266], dust: 0xc8f4ff, dustGlow: .7, rise: true, water: 0x1c7f96, decor: 'reef' }, // water: the abyss is flooded, so whatever falls splashes.
-  raze: { stone: 0x8b979a, wall: 0x343c44, post: 0x343c44, abyss: 0x020806, mist: [0x5fc832, 0x2f8f3c, 0x1f5a48], dust: 0xb4ff3c, dustGlow: .95, rise: true, decor: 'blight', bog: true }, // bog: poison bogs lie in the tops of its walls, and its stone is flecked with poison.
+  raze: { stone: 0x8b979a, wall: 0x343c44, post: 0x343c44, abyss: 0x020806, mist: [0x5fc832, 0x2f8f3c, 0x1f5a48], dust: 0xb4ff3c, dustGlow: .95, rise: true, decor: 'blight', bog: true },
+  keep: { stone: 0xb3aaa4, wall: 0x4b3540, post: 0x4b3540, abyss: 0x080305, mist: [0xa04a58, 0x6e3040, 0x45202c], dust: 0xffc890, dustGlow: .55, rise: true, decor: 'arms' },
+  // bog: poison bogs lie in the tops of its walls, and its stone is flecked with poison.
 };
 const HOME = ['###E####', '#......#', '#......#', '#M.....#', '#......#', '#W.S..O#', '#......#', '#......#', '#......#', '########'];
 const SIGHT = 13, DIM = 6; // Rows in front of the wizard before it is pitch black, and how many of them the dark takes to close in.
@@ -58,7 +60,7 @@ const HINTS = [
   'You can\'t turn on ice. Look where you will stop before you swipe.',
   'Belts turn you. Swipe while you ride to leave at the next stone.',
   'Spikes and tentacles keep time. Stop at a wall and count before you go.',
-  'Wait for a snake to pass, then follow it. Never meet one head-on.', 'Warp pads work once, and only one way.', '', '', '', 'The last chamber. Everything at once.'];
+  'Wait for a snake to pass, then follow it. Never meet one head-on.', 'A zombie follows what it sees. Lead it away, then slip round it.', '', '', '', 'The last chamber. Everything at once.'];
 
 /* ---------- sound ---------- */
 let ac, menu = false;
@@ -81,6 +83,7 @@ const SFX = {
   rattle: () => [0, .05, .11].forEach((w, n) => tone(620 - n * 90, 300, .05, 'square', .022, w)),
   roar: () => { tone(70, 190, .5, 'sawtooth', .05); tone(110, 60, .7, 'sawtooth', .04, .12); }, sizzle: () => tone(2400, 900, .3, 'sawtooth', .025), belt: () => tone(210, 250, .07, 'square', .02),
   squelch: () => { tone(120, 330, .22, 'sine', .09); tone(520, 180, .16, 'triangle', .03, .05); }, shing: () => tone(1300, 2100, .09, 'triangle', .035), wood: () => save.steps && tone(330, 210, .06, 'triangle', .13), splash: () => { tone(900, 180, .3, 'triangle', .05); tone(500, 90, .4, 'sine', .07, .05); }, flow: () => tone(420, 560, .09, 'sine', .035),
+  groan: () => { tone(120, 74, .55, 'sawtooth', .04); tone(92, 60, .6, 'triangle', .07, .06); }, lift: () => tone(240, 620, .3, 'sawtooth', .04), cleave: () => { tone(900, 90, .25, 'sawtooth', .08); tone(70, 35, .4, 'square', .08, .05); },
   slither: () => tone(1900, 1100, .16, 'sawtooth', .012),
   puff: () => { tone(180, 90, .35, 'sawtooth', .03); tone(760, 420, .25, 'sine', .03, .03); }, sick: () => { tone(330, 150, .35, 'sawtooth', .05); tone(247, 110, .4, 'triangle', .09, .08); buzz(40); }, tick: () => tone(210, 150, .09, 'sine', .09), cure: () => chord([523, 784, 1046, 1318], .06),
   web: () => tone(240, 150, .25, 'sine', .1), hiss: () => tone(1500, 500, .18, 'sawtooth', .03), thud: () => tone(130, 60, .16, 'triangle', .12), burn: () => { tone(180, 700, .35, 'sawtooth', .06); tone(90, 40, .5, 'sawtooth', .06, .05); }, crumble: () => tone(150, 70, .3, 'sawtooth', .035),
@@ -170,7 +173,7 @@ const SLAB = .3;
 const mat = (o) => new T.MeshLambertMaterial(o), lin = c => new T.Color(c).convertSRGBToLinear(), col = (c, glow) => mat(glow ? { color: lin(c), emissive: lin(c), emissiveIntensity: glow } : { color: lin(c) });
 const M = { stone: col(0xa4a7ac), tough: col(0x8b8f96), ice: col(0xb5d3de), wall: mat({ color: lin(0x4e5055), vertexColors: true }), post: col(0x4e5055), gate: col(0x6f4e31),
   gem: col(0xe8203f, .3), key: col(0xffc83d, .3), plate: col(0x48c774, .4), warp: col(0x57d9ff, .7), portal: col(0xd9c58a, .7), shut: col(0x2a2b2e), iron: col(0x39423f), flame: col(0xd98a45, .7),
-  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), belt: col(0x34302f), arrow: col(0xffb02e, .6), hot: col(0xff5a1c, .75), hotRim: col(0x4a2c26), ember: col(0xffd23f, .9), mouth: col(0x1a0c08), scorch: col(0x2a1c18), plank: col(0x9a6b3f), plankDark: col(0x6b4527), rotten: col(0xc9682f, .3), limb: col(0xc23f78, .22), sucker: col(0xffc4d4, .25), spike: col(0xdfe8ea, .18), spikeHole: col(0x0c1c22), wet: col(0x2c5560), stream: col(0x2a9fd6, .35), foam: col(0xe2faff, .5), sea: col(0x1c7f96, .25), crackGap: col(0x2a2136), venom: col(0x9be01f, .55), froth: col(0xe2ff8a, .6), caps: [col(0xe0263c, .25), col(0x9a3fd0, .25), col(0x2f7be8, .25)], spot: col(0xfff4ea, .25), stem: col(0xdfe3d6, .08), bog: col(0x3c7d22, .22), scum: col(0x86d420, .35), spore: col(0x56803a, .1), snake: col(0x2fe04a, .38), snakeDark: col(0x0c6a34, .12), snakeEye: col(0xffe23a, .8), black: col(0x131316), stripe: col(0xff1f2e, .6), flask: col(0x4fe8ff, .65), gas: mat({ color: lin(0xa8e832), emissive: lin(0x6fae1a), emissiveIntensity: .5, transparent: true, opacity: .38, depthWrite: false }), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
+  coin: col(0xffc83d, .35), slime: col(0xb14fe0, .25), slimeTop: col(0xd38cf5, .25), eye: col(0x1c1024), awning: col(0xf3ecd2), web: col(0xe6e0f0, .25), spider: col(0x2b2036), spiderBack: col(0xe0662f, .3), spiderEye: col(0xff4338, .8), bone: col(0xe9e4d3, .12), soul: col(0x4fe3ff, .9), grave: col(0x101826), glint: col(0xe4f8ff, .35), belt: col(0x34302f), arrow: col(0xffb02e, .6), hot: col(0xff5a1c, .75), hotRim: col(0x4a2c26), ember: col(0xffd23f, .9), mouth: col(0x1a0c08), scorch: col(0x2a1c18), plank: col(0x9a6b3f), plankDark: col(0x6b4527), rotten: col(0xc9682f, .3), limb: col(0xc23f78, .22), sucker: col(0xffc4d4, .25), spike: col(0xdfe8ea, .18), spikeHole: col(0x0c1c22), wet: col(0x2c5560), stream: col(0x2a9fd6, .35), foam: col(0xe2faff, .5), sea: col(0x1c7f96, .25), crackGap: col(0x2a2136), venom: col(0x9be01f, .55), froth: col(0xe2ff8a, .6), caps: [col(0xe0263c, .25), col(0x9a3fd0, .25), col(0x2f7be8, .25)], spot: col(0xfff4ea, .25), stem: col(0xdfe3d6, .08), bog: col(0x3c7d22, .22), scum: col(0x86d420, .35), spore: col(0x56803a, .1), flag: col(0x5f6c86), flagTop: col(0x76849f), rivet: col(0xe0b04a, .2), rot: col(0x7fa35a, .1), rotDark: col(0x56743f), rag: col(0x5b4a78), ragDark: col(0x3b3050), wound: col(0x8e2432, .1), armour: col(0x24252e, .05), armourLit: col(0x454856, .05), cape: col(0xa3182c, .2), blade: col(0xb9c6dc, .25), glare: col(0xff2a22, 1), snake: col(0x2fe04a, .38), snakeDark: col(0x0c6a34, .12), snakeEye: col(0xffe23a, .8), black: col(0x131316), stripe: col(0xff1f2e, .6), flask: col(0x4fe8ff, .65), gas: mat({ color: lin(0xa8e832), emissive: lin(0x6fae1a), emissiveIntensity: .5, transparent: true, opacity: .38, depthWrite: false }), cracked: col(0xd0703f, .35), fire: col(0xff7a2b, .8), decor: mat({ color: 0xffffff, vertexColors: true }) };
 const unit = new T.BoxGeometry(1, 1, 1);
 // A wall is three stacked floor slabs around a dark core, merged into one shape so a long maze stays quick to draw.
 const wallGeo = new T.BufferGeometry();
@@ -194,6 +197,7 @@ const KELP = 0x3f8f5a, CORAL = 0xe8705f, SHELL = 0xf3dcc0, SAND = 0xcdb98a;
 const COAL = 0x1f1a1a, GLOW = 0xff7a22, IRON = 0x4a4b52, STEEL = 0x8d9098;
 const SNOW = 0xeef6fb, ICE = 0xa6e0f5, TOMB = 0x6d7f95;
 const RUIN = 0x78868c, MOLD = 0x86e01c, THORN = 0x2a5a44, STALK = 0xdfe3d6, PALE = 0xfff4ea, CAPS3 = [0xe0263c, 0x9a3fd0, 0x2f7be8]; // Toadstools come in red, purple and blue.
+const CLOTH = 0xa81c30, GOLD = 0xe0b04a, PLATE = 0x50525e, DARK = 0x2a2430;
 const WEB = 0xd9d1e6, BONE = 0xe6dfcf, WOOD = 0x7a5535, HOOP = 0x3a3448;
 const DECOR = { green: {
   wall: [ // Tops of the walls are .6 above the floor.
@@ -267,6 +271,19 @@ const DECOR = { green: {
     ...CAPS3.map(c => [[.05, .1, .05, .37, .05, .36, STALK], [.15, .06, .15, .37, .12, .36, c], [.04, .06, .04, .26, .03, .41, STALK], [.1, .05, .1, .26, .08, .41, c]]),
     [[.34, .012, .05, .26, .006, -.42, MOLD], [.05, .012, .22, .42, .006, -.32, MOLD], [.07, .012, .07, .28, .006, -.3, MOLD]],
   ].map(merge),
+}, arms: { // For the keep: banners, suits of armour, racks of swords, braziers and bones.
+  wall: [
+    [[.66, .06, .07, 0, .63, .46, GOLD], [.54, .5, .03, 0, .36, .49, CLOTH], [.2, .1, .03, -.17, .08, .49, CLOTH], [.2, .1, .03, .17, .08, .49, CLOTH], [.08, .28, .02, 0, .38, .51, GOLD], [.24, .07, .02, 0, .42, .51, GOLD]],
+    [[.5, .1, .5, 0, .65, 0, DARK], [.34, .34, .26, 0, .87, 0, PLATE], [.24, .22, .24, 0, 1.15, 0, PLATE], [.16, .04, .02, 0, 1.16, .125, DARK], [.06, .14, .18, 0, 1.3, 0, CLOTH], [.12, .28, .14, -.24, .88, .02, PLATE], [.12, .28, .14, .24, .88, .02, PLATE], [.05, .8, .05, .33, 1, .12, WOOD], [.09, .18, .05, .33, 1.46, .12, STEEL]].map(([w, h, d, x, y, z, c]) => [w * .7, h * .6, d * .7, x * .7, .6 + (y - .6) * .6, z * .7, c]), // Small, so it hides no lane and passes for no enemy.
+    [[.3, .1, .3, 0, .65, 0, DARK], [.1, .22, .1, 0, .78, 0, DARK], [.42, .12, .42, 0, .92, 0, IRON], [.3, .1, .3, 0, 1, 0, 0xff7a2b], [.18, .16, .18, .02, 1.1, 0, 0xffb347], [.08, .12, .08, 0, 1.22, .02, 0xffe07a]],
+    [[.44, .46, .04, 0, .34, .49, CLOTH], [.3, .1, .04, 0, .07, .49, CLOTH], [.44, .05, .05, 0, .56, .5, GOLD], [.05, .42, .05, 0, .34, .5, GOLD], [.05, .56, .03, -.34, .32, .49, STEEL], [.14, .05, .04, -.34, .5, .5, GOLD], [.05, .56, .03, .34, .32, .49, STEEL], [.14, .05, .04, .34, .5, .5, GOLD]],
+    [[.26, .2, .24, -.16, .71, .1, BONE], [.06, .07, .02, -.22, .71, .225, DARK], [.06, .07, .02, -.1, .71, .225, DARK], [.24, .18, .22, .16, .7, -.1, BONE], [.3, .05, .07, .18, .625, .24, BONE], [.22, .16, .2, -.02, .86, 0, BONE]],
+  ].map(merge),
+  floor: [
+    [[.22, .04, .05, .32, .02, .36, BONE], [.06, .05, .12, .43, .025, .36, BONE], [.06, .05, .12, .21, .025, .36, BONE]],
+    [[.05, .03, .34, -.38, .015, -.26, STEEL], [.14, .04, .05, -.38, .02, -.14, GOLD]],
+    [[.12, .07, .1, .36, .035, -.36, DARK], [.08, .05, .08, .25, .025, -.4, DARK]],
+  ].map(merge),
 } };
 function box(parent, m, w, h, d, x = 0, y = 0, z = 0, shade = true) {
   const b = new T.Mesh(unit, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = shade; b.receiveShadow = true; parent.add(b); return b;
@@ -297,7 +314,7 @@ const hood = new T.Group(), hat = new T.Group(), tops = { sprout: new T.Group(),
 const orb = body.getObjectByName('orb'), staff = body.getObjectByName('staff');
 
 /* ---------- board ---------- */
-let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], jets = [], arms = [], spikes = [], shrooms = [], snakes = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
+let board = new T.Group(), tiles = [], items = [], slimes = [], spiders = [], graves = [], jets = [], arms = [], spikes = [], shrooms = [], snakes = [], zombies = [], knights = [], theme = {}, S, lvl = -1, hist = [], aim = false, charge = 0, over = false, idle = 0;
 scene.add(board);
 const X = i => i % S.w - (S.w - 1) / 2, Z = i => Math.floor(i / S.w) - (S.h - 1);
 const anims = [], bits = [];
@@ -326,7 +343,7 @@ function chestMesh(g) {
 let lush = false; // Every tile gets greenery, for the picture in the level picker.
 // The same tile always gets the same greenery.
 function grow(g, i, kind, odds) {
-  if (!theme.decor) return; const h = Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= (theme.bog ? odds * 1.3 : odds) && !lush) return;
+  if (!theme.decor) return; const h = theme.decor === 'arms' ? hash(i, 7) : Math.imul(i + 11, 2654435761) >>> 0; if (h % 100 >= (theme.bog ? odds * 1.3 : odds) && !lush) return;
   const m = new T.Mesh(any2(DECOR[theme.decor][kind], h >>> 8), M.decor); m.receiveShadow = true; g.add(m);
 }
 const any2 = (a, n) => a[n % a.length];
@@ -483,6 +500,43 @@ function slitherOn(e) {
     tween(PACE * .97, k => { u.k = k; if (still) crawl(g, 0); }, 0, true);
   });
 }
+// A zombie: green and ragged, with its arms held out in front of it.
+const turned = (i, to) => to === i ? null : row(to) === row(i) ? to > i ? Math.PI / 2 : -Math.PI / 2 : to > i ? 0 : Math.PI;
+function zombieMesh(m) {
+  const g = new T.Group(), b = new T.Group(); g.position.set(X(m.i), 0, Z(m.i)); g.add(b); b.userData.limp = m.i % 7 + 1; Object.assign(g.userData, { b, i: m.i, see: m.to >= 0 });
+  for (const x of [-.12, .12]) { box(b, M.ragDark, .15, .28, .17, x, .16); box(b, M.rotDark, .15, .06, .2, x, .03, .03); }
+  box(b, M.rag, .46, .36, .28, 0, .47); box(b, M.ragDark, .2, .1, .29, -.1, .31, .005); box(b, M.rot, .15, .16, .02, .1, .5, .145, false); for (const y of [.46, .54]) box(b, M.wound, .13, .03, .02, .1, y, .155, false);
+  box(b, M.rot, .38, .34, .36, .02, .84, .03).rotation.z = -.14; box(b, M.rotDark, .4, .09, .38, .05, 1.03, .01).rotation.z = -.14;
+  box(b, M.spiderEye, .09, .09, .02, -.07, .88, .215, false); box(b, M.spiderEye, .07, .05, .02, .11, .85, .215, false); box(b, M.mouth, .2, .07, .02, .01, .73, .215, false); box(b, M.bone, .05, .04, .02, .05, .745, .225, false);
+  for (const [x, y] of [[-.29, .6], [.29, .52]]) { box(b, M.rag, .13, .14, .2, x, y, .04); box(b, M.rot, .11, .11, .36, x, y, .28); box(b, M.rotDark, .13, .08, .1, x, y - .02, .49); }
+  return g;
+}
+function shamble(e) {
+  zombies.forEach((g, n) => {
+    if (!g || !g.parent) return; const u = g.userData, to = e.c[n], x = g.position.x, z = g.position.z, turn = turned(u.i, to !== u.i ? to : e.see[n] ? S.zombies[n].to : u.i);
+    if (e.see[n] && !u.see && away(to) < 9) SFX.groan(); u.see = e.see[n];
+    if (turn !== null) { const f = g.rotation.y, d = Math.atan2(Math.sin(turn - f), Math.cos(turn - f)); if (d) tween(PACE, k => g.rotation.y = f + d * k, 0, true); }
+    if (to === u.i) return; u.i = to; tween(PACE * 1.5, k => { g.position.x = x + (X(to) - x) * k; g.position.z = z + (Z(to) - z) * k; }, 0, true);
+  });
+}
+// The Death Knight: a head taller than anyone, in black armour, with a greatsword it lifts when he comes too near.
+const SWORD = [Math.PI, .5, -.35, 1.75];
+function knightMesh(m) {
+  const g = new T.Group(), b = new T.Group(), w = new T.Group(); g.position.set(X(m.i), 0, Z(m.i)); g.add(b); b.scale.setScalar(1.3); Object.assign(g.userData, { b, w });
+  for (const x of [-.14, .14]) { box(b, M.armour, .19, .36, .22, x, .2); box(b, M.armourLit, .21, .08, .28, x, .04, .03); box(b, M.rivet, .12, .05, .03, x, .33, .12, false); }
+  box(b, M.armour, .52, .4, .32, 0, .58); box(b, M.armourLit, .36, .22, .04, 0, .63, .17); box(b, M.rivet, .5, .05, .34, 0, .4); box(b, M.glare, .07, .12, .02, 0, .64, .195, false); box(b, M.cape, .22, .3, .03, 0, .24, .16);
+  box(b, M.cape, .58, .76, .06, 0, .42, -.2); for (const x of [-1, 1]) { box(b, M.armourLit, .25, .17, .32, x * .35, .78); box(b, M.rivet, .26, .04, .33, x * .35, .7); box(b, M.blade, .06, .15, .06, x * .4, .92); box(b, M.armour, .14, .32, .16, x * .36, .55, .05); }
+  box(b, M.armour, .35, .33, .35, 0, .99); box(b, M.armourLit, .37, .07, .37, 0, 1.13); box(b, M.mouth, .27, .1, .02, 0, .99, .18, false); for (const x of [-.075, .075]) box(b, M.glare, .07, .05, .02, x, .995, .195, false);
+  for (const x of [-1, 1]) { box(b, M.bone, .16, .08, .08, x * .24, 1.12); box(b, M.bone, .07, .2, .07, x * .31, 1.23); }
+  w.position.set(.36, .5, .24); w.rotation.x = SWORD[Math.min(3, m.c)]; box(w, M.blade, .13, .82, .04, 0, .5); box(w, M.glare, .03, .66, .05, 0, .46, 0, false); box(w, M.rivet, .34, .07, .09, 0, .08); box(w, M.ragDark, .06, .2, .06, 0, -.06); b.add(w);
+  return g;
+}
+function loom(e) {
+  knights.forEach((g, n) => {
+    if (!g || !g.parent) return; const w = g.userData.w, f = w.rotation.x, c = Math.min(3, e.c[n]), to = SWORD[c]; if (f === to) return; if (c === 1) SFX.lift(); if (c === 3) SFX.cleave();
+    tween(PACE * (c === 3 ? .45 : .8), k => { w.rotation.x = f + (to - f) * (c === 3 ? k * k : out(k)); }, 0, true);
+  });
+}
 // A bog in the top of a wall: glowing poison behind a rim of stone, which is left out where the next wall is a bog too.
 const hash = (x, y) => { let h = Math.imul(x + 31, 374761393) ^ Math.imul(y + 17, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return (h ^ h >>> 16) >>> 0; };
 function boggy(i) {
@@ -554,6 +608,13 @@ function tileMesh(c, i) {
     for (const [s, x, z] of [[.16, -.18, .1], [.11, .2, -.2], [.13, .14, .24], [.08, -.24, -.24]]) { const b = box(g, M.froth, s, s * .7, s, x, .03, z, false); b.userData.bubble = s; }
   }
   else if (S.shrooms.some(m => m.r.includes(i))) { box(g, M.spore, .8, .01, .8, 0, .004, 0, false); for (const [s, x, z] of [[.1, -.3, .24], [.07, .3, -.28], [.08, .26, .32], [.06, -.24, -.34], [.07, .02, -.12]]) box(g, M.venom, s, .018, s, x, .01, z, false); } // Spores show how far the cloud reaches.
+  if (c === '_' || c === 'D') { // A flagstone: a dark slab with a lighter face and a gold rivet in each corner.
+    base.material = M.flag; box(g, M.flagTop, .68, .02, .68, 0, .008, 0, false); for (const x of [-.39, .39]) for (const z of [-.39, .39]) box(g, M.rivet, .09, .035, .09, x, .012, z, false);
+  }
+  if (c === 'D') { // The great gate: iron bars, gold bands and a lock as big as his head.
+    const d = new T.Group(); d.name = 'gate'; d.position.y = .47; d.userData.tall = 1.5; g.add(d); for (const x of [-.36, -.18, 0, .18, .36]) { box(d, M.iron, .1, 1.3, .1, x, .14); box(d, M.blade, .06, .12, .06, x, .84); }
+    for (const y of [-.25, .2, .6]) box(d, M.rivet, .94, .08, .14, 0, y); box(d, M.key, .34, .34, .12, 0, .2, .09); box(d, M.mouth, .09, .09, .02, 0, .24, .155, false); box(d, M.mouth, .05, .13, .02, 0, .15, .155, false);
+  }
   if (c === 'b') { g.position.y = -1.5; }
   if (c === 'G') { const d = box(g, M.gate, .92, .95, .24, 0, .47); d.name = 'gate'; }
   if (c === 'p') { box(g, M.iron, .66, .05, .66, 0, .02); box(g, M.plate, .5, .1, .5, 0, .06).name = 'plate'; }
@@ -577,6 +638,7 @@ function itemMesh(k, i) {
   if (k === 'C') { chestMesh(g); g.position.y = 0; g.userData.spin = 0; g.scale.setScalar(.85); }
   else if (k === 'o') { box(g, M.coin, .26, .34, .07); box(g, M.coin, .34, .2, .07); box(g, M.gate, .07, .16, .09); }
   else if (k === '+') { box(g, M.flask, .3, .24, .3, 0, -.06); box(g, M.flask, .2, .1, .2, 0, .1); box(g, M.glint, .1, .16, .1, 0, .2); box(g, M.gate, .14, .08, .14, 0, .3); box(g, M.awning, .14, .05, .32, 0, -.06, 0, false); box(g, M.awning, .05, .14, .32, 0, -.06, 0, false); }
+  else if (k === '!') { const w = wandMesh(4); w.scale.setScalar(1.15); w.position.y = .12; g.add(w); }
   else if (k === '*') { const b = box(g, M.gem, .24, .24, .24); b.rotation.set(Math.PI / 4, 0, .615); }
   else { box(g, M.key, .22, .22, .08, 0, .14); box(g, M.iron, .09, .09, .1, 0, .14); box(g, M.key, .07, .3, .07, 0, -.08); box(g, M.key, .14, .06, .07, .07, -.2); box(g, M.key, .1, .06, .07, .05, -.09); }
   return g;
@@ -589,13 +651,15 @@ function addRow(y) {
     if (S.it[i]) board.add(items[i] = itemMesh(S.it[i], i));
     S.spiders.forEach((m, n) => { if (m.i === i && !m.gone) board.add(spiders[n] = spiderMesh(i, m)); });
     S.mobs.forEach((m, n) => { if (m.i === i && !m.gone) board.add(slimes[n] = slimeMesh(i)); });
+    S.knights.forEach((m, n) => { if (m.i === i && !m.gone) board.add(knights[n] = knightMesh(m)); });
     S.graves.forEach((m, n) => { if (m.i === i && !m.gone && tiles[i]) tiles[i].add(graves[n] = graveMesh(m)); });
     S.spikes.forEach((m, n) => { if (m.i === i && tiles[i]) tiles[i].add(spikes[n] = spikeMesh(m)); });
   }
+  S.zombies.forEach((m, n) => { if (!zombies[n] && !m.gone && row(m.i) >= y) board.add(zombies[n] = zombieMesh(m)); });
   S.snakes.forEach((m, n) => { if (!snakes[n] && !m.gone && row(m.i) >= y) board.add(snakes[n] = snakeMesh(m)); }); // It may have crossed into a row that is already there.
 }
 function build(keep) { // keep: a rewind, so rows already seen stay.
-  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = []; jets = []; arms = []; spikes = []; shrooms = []; snakes = [];
+  scene.remove(board); board = new T.Group(); scene.add(board); tiles = []; items = []; slimes = []; spiders = []; graves = []; jets = []; arms = []; spikes = []; shrooms = []; snakes = []; zombies = []; knights = [];
   const at = row(S.pos) - AHEAD; end = S.h; top = S.safe ? 0 : Math.max(0, keep ? Math.min(top, at) : at);
   for (let y = end - 1; y >= top; y--) addRow(y);
 }
@@ -665,6 +729,7 @@ function drop(i, now) { // now: without trembling first.
   });
 }
 // A chest in a chamber springs open as he steps onto it, and what was inside rises over his head.
+const flash = (t, ms = 3000) => { say(t); tween(ms, () => {}, 0, true).then(() => $('hint').textContent === t && say('')); }; // A message that goes away by itself.
 let loot = null, found = '';
 const shed = () => { if (loot) loot.parent.remove(loot); loot = null; };
 function spring(i) {
@@ -713,6 +778,8 @@ async function play(ev) {
     if (e.k === 'arms') { reachOut(e); continue; }
     if (e.k === 'spikes') { stab(e); continue; }
     if (e.k === 'snakes') { slitherOn(e); continue; }
+    if (e.k === 'zombies') { shamble(e); continue; }
+    if (e.k === 'knights') { loom(e); continue; }
     if (e.k === 'puffs') { puff(e); continue; }
     if (e.k === 'venom') { toxin(e.left); if (e.left) { SFX.tick(); burst(wiz.position.x, .9, wiz.position.z, M.venom, 3, 1.6); } continue; }
     if (e.k === 'sick') { toxin(e.left); SFX.sick(); say('Poisoned! Find an antidote!'); burst(X(e.i), .4, Z(e.i), M.venom, 14, 2.4); continue; }
@@ -724,9 +791,10 @@ async function play(ev) {
     }
     if (e.k === 'web') { SFX.web(); say('Stuck in a web!'); }
     if (e.k === 'hold') { const me = run; await tween(PACE, k => { body.rotation.z = Math.sin(k * Math.PI * 4) * .13; body.scale.y = 1 - Math.sin(k * Math.PI) * .06; }, 0, true); if (me !== run) return; body.rotation.z = 0; if (!e.left) { unweb(e.i, M.web); say(''); } }
-    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.arms.forEach(n => { const g = arms[n]; arms[n] = null; if (g) { const a = g.userData.arm, L = a.userData.len; burst(X(S.arms[n].i), .5, Z(S.arms[n].i), M.limb, 14, 2.6); tween(260, k => { a.userData.len = L * (1 - k); sway(a, k); }); } }); e.shrooms.forEach(n => { const g = shrooms[n]; shrooms[n] = null; if (g) { const { b, gas } = g.userData; gas.visible = false; burst(X(S.shrooms[n].i), .6, Z(S.shrooms[n].i), g.userData.cap, 14, 2.6); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b, gas)); } }); e.snakes.forEach(n => { const g = snakes[n]; snakes[n] = null; if (g) { g.userData.path.forEach(i => burst(X(i), .3, Z(i), M.snake, 6, 2.4)); tween(260, k => g.scale.y = 1 - k * .98).then(() => board.remove(g)); } }); e.spiders.forEach(unhook); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
+    if (e.k === 'burn') { SFX.burn(); e.path.forEach((i, n) => tween(1, () => burst(X(i), .4, Z(i), M.fire, 9, 2.2), n * 45)); e.webs.forEach(i => unweb(i, M.fire)); e.arms.forEach(n => { const g = arms[n]; arms[n] = null; if (g) { const a = g.userData.arm, L = a.userData.len; burst(X(S.arms[n].i), .5, Z(S.arms[n].i), M.limb, 14, 2.6); tween(260, k => { a.userData.len = L * (1 - k); sway(a, k); }); } }); e.shrooms.forEach(n => { const g = shrooms[n]; shrooms[n] = null; if (g) { const { b, gas } = g.userData; gas.visible = false; burst(X(S.shrooms[n].i), .6, Z(S.shrooms[n].i), g.userData.cap, 14, 2.6); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b, gas)); } }); e.snakes.forEach(n => { const g = snakes[n]; snakes[n] = null; if (g) { g.userData.path.forEach(i => burst(X(i), .3, Z(i), M.snake, 6, 2.4)); tween(260, k => g.scale.y = 1 - k * .98).then(() => board.remove(g)); } }); e.spiders.forEach(unhook); e.zombies.forEach(n => { const g = zombies[n]; zombies[n] = null; if (g) { burst(g.position.x, .6, g.position.z, M.rot, 16, 2.8); tween(300, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); } }); e.knights.forEach(n => { const g = knights[n]; knights[n] = null; if (g) { SFX.roar(); SFX.cleave(); flash('The Death Knight is no more!'); burst(g.position.x, 1, g.position.z, M.fire, 26, 4); burst(g.position.x, .8, g.position.z, M.armourLit, 20, 3.4); tween(620, k => { g.rotation.z = Math.sin(k * 30) * .08; g.position.y = -1.9 * k * k; }, 0, true).then(() => board.remove(g)); } }); e.graves.forEach(n => { const g = graves[n]; graves[n] = null; if (g) { const b = g.userData.b; burst(X(S.graves[n].i), .5, Z(S.graves[n].i), M.bone, 12, 2.4); tween(260, k => b.scale.setScalar(1 - k * .98)).then(() => g.remove(b)); } }); e.slimes.forEach(n => { const g = slimes[n]; slimes[n] = null; if (g) tween(260, k => g.scale.setScalar(1 - k * .98)).then(() => board.remove(g)); }); await tween(200, () => {}, 0, true); }
     if (e.k === 'step' || e.k === 'slide' || e.k === 'ride' || e.k === 'blink') spring(e.i);
     if (e.k === 'chest') take(x, z);
+    if (e.k === 'wand') { SFX.conjure(); const m = items[e.i]; items[e.i] = null; if (m) tween(260, k => { m.position.y = .42 + k * 1.3; m.scale.setScalar(1 - k * .9); }).then(() => board.remove(m)); burst(x, .6, z, M.fire, 16, 3); dress(); hud(); flash('You found an attack wand! It has one use, so save it for the Death Knight.', 4500); }
     if (e.k === 'fall') { drop(e.i); SFX.fall(); }
     if (e.k === 'float') burst(x, .1, z, M.warp, 4, 1);
     if (e.k === 'crack') { SFX.crack(); burst(x, .1, z, M.key, 6); board.remove(tiles[e.i]); board.add(tiles[e.i] = tileMesh('.', e.i)); }
@@ -739,7 +807,7 @@ async function play(ev) {
     }
     if (e.k === 'coin') pay();
     if (e.k === 'gem' || e.k === 'key' || e.k === 'coin') { SFX[e.k](); const m = items[e.i]; items[e.i] = null; if (m) tween(260, k => { m.position.y = .42 + k * 1.3; m.scale.setScalar(1 - k * .9); }).then(() => board.remove(m)); burst(x, .5, z, M[e.k], 9); }
-    if (e.k === 'gate') { SFX.gate(); const d = tiles[e.i] && tiles[e.i].getObjectByName('gate'); if (d) tween(260, k => d.position.y = .47 - k * 1.1).then(() => d.parent && d.parent.remove(d)); }
+    if (e.k === 'gate') { SFX.gate(); const d = tiles[e.i] && tiles[e.i].getObjectByName('gate'); if (d) tween(d.userData.tall ? 420 : 260, k => d.position.y = .47 - k * (d.userData.tall || 1.1)).then(() => d.parent && d.parent.remove(d)); }
     if (e.k === 'plate') {
       SFX.plate(); const p = tiles[e.i].getObjectByName('plate'); if (p) p.position.y = .02;
       e.up.forEach((j, n) => { const m = tiles[j]; m && tween(420, k => m.position.y = -1.5 * (1 - out(k)), n * 90); });
@@ -753,7 +821,9 @@ async function play(ev) {
 
 /* ---------- flow ---------- */
 function place() { shed(); wiz.position.set(X(S.pos), 0, Z(S.pos)); wiz.visible = true; body.position.y = 0; body.scale.setScalar(1); body.rotation.set(0, Math.PI, 0); }
-function dress() { const o = OUTFITS[save.outfit]; robeM.color.copy(lin(o.robe)); robeD.color.copy(lin(o.shade)); hat.visible = !!o.hat; hood.visible = !o.hat; for (const k in tops) tops[k].visible = o.top === k; orb.visible = staff.visible = save.wand >= 0; if (save.wand >= 0) { const r = lin(WANDS[save.wand].col); staffM.color.copy(r); staffM.emissive.copy(r); } }
+// An attack wand found in the dungeon is in his hand until he uses it. Then he has his own again.
+const held = () => S && S.fire ? 4 : save.wand, armed = () => S.fire > 0 || charge > 0;
+function dress() { const o = OUTFITS[save.outfit]; robeM.color.copy(lin(o.robe)); robeD.color.copy(lin(o.shade)); hat.visible = !!o.hat; hood.visible = !o.hat; for (const k in tops) tops[k].visible = o.top === k; const k = held(); orb.visible = staff.visible = k >= 0; if (k >= 0) { const r = lin(WANDS[k].col); staffM.color.copy(r); staffM.emissive.copy(r); } }
 let fresh = true, run = 0; // Changes whenever a new board loads, so late animations can tell they are stale.
 async function load(n, state) {
   const me = ++run; lvl = n; anims.length = 0; hist = []; aim = false; over = false; want = null; heading = null; mode = 'enter'; wake = null; charge = n < 0 || state || save.wand < 0 ? 0 : 1; found = ''; earned = 0; $('panel').hidden = $('levels').hidden = true; picking = false; document.body.classList.remove('shop');
@@ -772,22 +842,27 @@ async function load(n, state) {
 let wake = null, mode = 'enter', heading = null, want = null;
 function rest() { mode = 'ready'; heading = null; hud(); snap(); }
 const CAST = { 0: WR.blink, 1: WR.conjure, 4: WR.burn }, MISS = { 0: 'Nowhere to land there', 1: 'That only works on a wall or gap', 4: 'Nothing to burn that way' }; // Wands that are aimed.
-const attempt = dir => aim ? CAST[save.wand](S, dir) : WR.move(S, dir);
+const attempt = dir => aim ? CAST[held()](S, dir) : WR.move(S, dir);
 function steer(dir) {
   if (menu || over || chest || !$('panel').hidden) return;
   if (mode !== 'ready') { want = { dir, ttl: 2 }; if (wake) { const w = wake; wake = null; w(); } return; }
   if (chestAt(dir)) { face(dir); return openChest(chestAt(dir)); }
-  if (!attempt(dir)) { SFX.no(); face(dir); say(aim ? MISS[save.wand] : sealed(dir) ? doorNote() : 'No floor that way'); return; }
+  if (!attempt(dir)) { SFX.no(); face(dir); say(aim ? MISS[held()] : sealed(dir) ? doorNote() : barNote(dir) || 'No floor that way'); return; }
   say(lvl >= 0 && !hist.length ? HINTS[lvl] : ''); heading = dir; mode = 'run'; if (aim) want = { dir, ttl: 1 }; hud(); go(run);
 }
 const sealed = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return n >= 0 && S.t[n] === 'E' && S.crossed < S.need; };
+const barNote = dir => { // What stands in his way, if it is something he can deal with.
+  const n = WR.at(S, S.pos, WR.DIRS[dir]); if (n < 0) return '';
+  return WR.barred(S, n) ? armed() && held() === 4 ? 'The Death Knight bars the way. Use your wand!' : 'The Death Knight bars the way. Only an attack wand can remove it.' : 'GD'.includes(S.t[n]) && !S.keys ? 'Locked. Find the key.' : '';
+};
+let note = ''; // The one of these that is showing. It goes when he moves on.
 const doorNote = () => { const n = S.need - S.crossed; return `The door is sealed. Cross ${n} more tile${n === 1 ? '' : 's'}.`; };
 // Where lanes differ in length, progress is counted in tiles towards the door, not every tile he steps on.
 const lanes = () => lvl >= 0 && !!LEVELS[lvl].parts;
 const far = () => lanes() ? S.h - 2 - row(S.pos) : S.crossed;
 const farText = () => `You crossed ${far()} of ${S.goal} tiles.`;
 // Every way to die says what did it.
-const DEATHS = { slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', tentacle: 'A tentacle dragged you under.', spikes: 'You were caught on the spikes.', snake: 'A snake sank its fangs into you.', poison: 'The poison got you before you found an antidote.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' }, WET = { gap: 'The rotten planks broke under you.', abyss: 'You fell into the deep water.' };
+const DEATHS = { zombie: 'A zombie caught you.', knight: 'The Death Knight cut you down.', slime: 'A slime melted you.', spider: 'A spider grabbed you.', skeleton: 'A skeleton dragged you into its grave.', fire: 'A furnace burned you.', iron: 'You stood on hot iron for too long.', tentacle: 'A tentacle dragged you under.', spikes: 'You were caught on the spikes.', snake: 'A snake sank its fangs into you.', poison: 'The poison got you before you found an antidote.', gap: 'The cracked floor gave way under you.', abyss: 'You fell into the abyss.' }, WET = { gap: 'The rotten planks broke under you.', abyss: 'You fell into the deep water.' };
 // A swipe made a tile early still turns him at the next tile. Not if a trap is waiting there and he is safe here: then he stops short of it.
 function soon(dir) {
   const n = WR.move(S, heading);
@@ -809,15 +884,17 @@ async function go(me) {
       if (want === null && tried) SFX.no();
       mode = 'blocked'; want = null; tried = true; hud(); snap();
       if (sealed(heading)) say(doorNote());
-      else if (!WR.moves(S).length) say(wandHelps() ? `Dead end. Use your ${WANDS[save.wand].name.toLowerCase()}, or turn back and fall.` : 'Dead end. The only way is back, and down.');
+      else if (barNote(heading)) say(note = barNote(heading));
+      else if (!WR.moves(S).length) say(wandHelps() ? `Dead end. Use your ${WANDS[held()].name.toLowerCase()}, or turn back and fall.` : 'Dead end. The only way is back, and down.');
       if (WR.live(S)) { // Slimes and spiders don't wait for him.
         while (me === run && !want) { const w = WR.wait(S); S = w.s; play(w.ev); await tween(PACE, () => {}, 0, true); if (me !== run) return; if (S.dead) return fall(me, null, true); }
       } else await new Promise(ok => wake = ok);
       continue;
     }
-    if (wand) { charge = 0; aim = false; }
+    if (wand) { if (!S.fire) charge = 0; aim = false; }
+    if (note) { if ($('hint').textContent === note) say(''); note = ''; }
     if (S.heat) say(''); // Off the hot iron.
-    tried = false; hist.push(S); S = r.s; mode = 'run'; face(heading); hud();
+    tried = false; hist.push(S); S = r.s; mode = 'run'; face(heading); hud(); if (wand) dress();
     reveal(); await play(r.ev); if (me !== run) return; heading = S.face || heading; // A belt may have turned him.
     if (S.dead) return fall(me, null, true);
     snap();
@@ -854,8 +931,8 @@ let picking = false; const vistas = {};
 // The doorway of a level in its own colours. Levels that look alike share one picture.
 function vista(l, n) {
   const shut = n >= READY, id = `${l.theme} ${shut}`; if (vistas[id]) return vistas[id];
-  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'], forge: ['##E##', 'f..^#', '#h*^#'], sea: ['##E##', 'T..y#', ' |*| '], raze: ['###E###', '#q...z#', '##J..##'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); S.beat = WR.ROUND - 2; paint(l.theme); lush = true;
-  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.snakes.forEach(m => { m.i = S.w * 2 + 2; m.b = [m.i + 1, m.i + 2]; g.add(snakeMesh(m)); }); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); }); S.spikes.forEach(m => { const s = spikeMesh(m); s.position.set(X(m.i), 0, Z(m.i)); g.add(s); }); if (theme.water) box(g, M.sea, 14, .1, 14, 0, SEA + .2, 0, false);
+  const was = S, g = new T.Group(); S = WR.parse({ hall: ['##E##', '#...#', '#mo.#'], cellar: ['##E##', '#s..#', '#.ow#'], catacombs: ['##E##', '#r.i#', '#io*#'], forge: ['##E##', 'f..^#', '#h*^#'], sea: ['##E##', 'T..y#', ' |*| '], raze: ['###E###', '#q...z#', '##J..##'], keep: ['##E##', '#Z_N#', '#._*#'] }[l.theme] || ['##E##', '#...#', '#.*.#'], false, shut ? 99 : 0); S.beat = WR.ROUND - 2; paint(l.theme); lush = true;
+  S.t.forEach((c, i) => { g.add(tileMesh(c, i)); if (S.it[i] && !shut) g.add(itemMesh(S.it[i], i)); }); S.mobs.forEach(m => g.add(slimeMesh(m.i))); S.snakes.forEach(m => { m.i = S.w * 2 + 2; m.b = [m.i + 1, m.i + 2]; g.add(snakeMesh(m)); }); S.zombies.forEach(m => g.add(zombieMesh(m))); S.knights.forEach(m => g.add(knightMesh(m))); S.spiders.forEach(m => { const s = spiderMesh(m.i, m); s.userData.b.position.y = .7; g.add(s); }); S.graves.forEach(m => { const s = graveMesh(m), b = s.userData.b; s.position.set(X(m.i), 0, Z(m.i)); b.position.y = 0; b.visible = true; g.add(s); }); S.spikes.forEach(m => { const s = spikeMesh(m); s.position.set(X(m.i), 0, Z(m.i)); g.add(s); }); if (theme.water) box(g, M.sea, 14, .1, 14, 0, SEA + .2, 0, false);
   g.children.forEach(m => m.position.z += 1.2); const pic = photo(g, 2.5, .55, 640, theme.abyss); S = was; lush = false; return vistas[id] = pic;
 }
 const css = (c, k = 1) => '#' + new T.Color(c).multiplyScalar(k).getHexString();
@@ -909,7 +986,15 @@ function drips(long) {
   return svg(324, 460, s);
 }
 const CAPS = () => svg(180, 26, [[4, 26, 20, 0], [34, 18, 13, 1], [58, 12, 8, 2], [98, 20, 15, 2]].map(([x, w, h, k]) => rect(x + w / 2 - 3, 26 - h, 6, h, css(STALK)) + rect(x, 26 - h, w, h * .4, css(CAPS3[k])) + rect(x + 3, 26 - h - 3, w - 6, 3, css(CAPS3[k])) + rect(x + 4, 27 - h, 4, 3, css(PALE)) + rect(x + w - 7, 28 - h, 3, 3, css(PALE))).join(''));
-const GROWTHS = { blight: `<i>${drips([[8, 130], [30, 60], [66, 34], [112, 26]])}</i><i>${drips([[8, 84], [34, 108], [90, 30]])}</i><i>${CAPS()}</i><i>${CAPS()}</i>`, reef: `<i>${kelp([[6, 150], [32, 32], [76, 34]])}</i><i>${kelp([[6, 96], [28, 44], [96, 30]])}</i><i>${GRASP()}</i><i>${GRASP()}</i>`, coals: `<i>${chains([[6, 130], [90, 14]])}</i><i>${chains([[6, 74]])}</i><i>${FLAMES()}</i><i>${FLAMES()}</i>`, frost: `<i>${frost([[4, 120], [18, 74], [44, 30], [70, 36], [108, 32]])}</i><i>${frost([[6, 84], [18, 112], [52, 34], [92, 30]])}</i><i>${DRIFT()}</i><i>${DRIFT()}</i>`, green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
+// Banners hanging from a gold rail along the top of the frame, and swords standing at its foot.
+function banners(long) {
+  const [R, G, D] = [CLOTH, GOLD, 0x6e1220].map(c => css(c)); let s = '';
+  for (const [x, len, w] of long) s += rect(x, 10, w, len - 10, R) + rect(x, 10, 3, len - 10, D) + rect(x, len, w / 3, 8, R) + rect(x + w * 2 / 3, len, w / 3, 8, R) + rect(x + w / 2 - 2, 20, 4, Math.max(6, len * .45), G) + rect(x + 6, 26, w - 12, 4, G) + rect(x, len - 6, w, 3, G);
+  s += rect(0, 2, 324, 9, G) + rect(0, 9, 324, 2, css(0x8a6420)); for (let x = 10; x < 324; x += 26) s += rect(x, 0, 6, 13, css(0xffd878));
+  return svg(324, 460, s);
+}
+const SWORDS = () => svg(180, 26, [[6, 0], [26, 6], [100, 4]].map(([x, y]) => rect(x + 4, y, 4, 4, css(GOLD)) + rect(x, y + 5, 12, 3, css(GOLD)) + rect(x + 3, y + 8, 6, 18 - y, css(0xb9c6dc)) + rect(x + 7, y + 8, 2, 18 - y, css(PLATE))).join('') + rect(50, 14, 16, 9, css(BONE)) + rect(53, 22, 10, 4, css(BONE)) + rect(53, 17, 3, 3, css(DARK)) + rect(60, 17, 3, 3, css(DARK)));
+const GROWTHS = { arms: `<i>${banners([[4, 120, 24], [60, 30, 30]])}</i><i>${banners([[4, 96, 24], [84, 32, 30]])}</i><i>${SWORDS()}</i><i>${SWORDS()}</i>`, blight: `<i>${drips([[8, 130], [30, 60], [66, 34], [112, 26]])}</i><i>${drips([[8, 84], [34, 108], [90, 30]])}</i><i>${CAPS()}</i><i>${CAPS()}</i>`, reef: `<i>${kelp([[6, 150], [32, 32], [76, 34]])}</i><i>${kelp([[6, 96], [28, 44], [96, 30]])}</i><i>${GRASP()}</i><i>${GRASP()}</i>`, coals: `<i>${chains([[6, 130], [90, 14]])}</i><i>${chains([[6, 74]])}</i><i>${FLAMES()}</i><i>${FLAMES()}</i>`, frost: `<i>${frost([[4, 120], [18, 74], [44, 30], [70, 36], [108, 32]])}</i><i>${frost([[6, 84], [18, 112], [52, 34], [92, 30]])}</i><i>${DRIFT()}</i><i>${DRIFT()}</i>`, green: GROWTH, webs: `<i>${cobweb(74, 0)}</i><i>${cobweb(58, 200)}</i>` };
 function openLevels() { picking = true; want = null; say(''); $('levels').hidden = false; document.body.classList.add('shop'); showLevel(); }
 function showLevel() {
   const n = save.pick, l = LEVELS[n], th = { ...PLAIN, ...THEMES[l.theme] }, shut = n >= READY, best = save.gems[n], b = $('levels');
@@ -974,13 +1059,13 @@ $('cList').addEventListener('scroll', () => { if (!chest) return; picked(); clea
 const chestAt = dir => { const n = WR.at(S, S.pos, WR.DIRS[dir]); return S.safe && n >= 0 && 'WOM'.includes(S.t[n]) ? S.t[n] : null; };
 
 function wandHelps() {
-  if (!charge) return false;
+  if (!charge || S.fire) return false;
   if (save.wand === 2) return hist.length > 0;
   return save.wand < 2 && Object.keys(WR.DIRS).some(d => CAST[save.wand](S, d));
 }
 async function fall(me, dir, hit) {
   const by = hit ? S.by : 'abyss';
-  over = true; toxin(0); hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember, tentacle: M.limb, spikes: M.spike, snake: M.snake, poison: M.venom }[by] || M.slime, 16, 3); }
+  over = true; toxin(0); hud(); say(''); if (hit && by !== 'gap') { SFX.splat(); burst(wiz.position.x, .4, wiz.position.z, { zombie: M.rot, knight: M.glare, spider: M.spiderBack, skeleton: M.bone, fire: M.fire, iron: M.ember, tentacle: M.limb, spikes: M.spike, snake: M.snake, poison: M.venom }[by] || M.slime, 16, 3); }
   if (dir) { // He runs off the edge himself, and the tile he left goes too.
     const d = WR.DIRS[dir], x = wiz.position.x, z = wiz.position.z;
     await tween(PACE * .8, k => wiz.position.set(x + d[0] * k, Math.sin(k * Math.PI) * .12, z + d[1] * k), 0, true); if (me !== run) return;
@@ -1013,23 +1098,23 @@ function panel(title, gems, text, a, fa, b, fb, why = '') {
 }
 const say = t => { $('hint').textContent = t; };
 function hud() {
-  const home = lvl < 0, r = WANDS[save.wand], brief = !home && mode !== 'run' && mode !== 'blocked' && !hist.length && !over;
+  const home = lvl < 0, r = WANDS[held()], brief = !home && mode !== 'run' && mode !== 'blocked' && !hist.length && !over;
   $('name').textContent = home ? 'Wizard Run' : LEVELS[lvl].name;
-  $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
+  $('sub').textContent = home ? `Home base, ${allGems()} of ${READY * 3} gems` + (save.coins ? `, ${coinText(save.coins)}` : '') : (lanes() ? `Gems ${S.gems}, coins ${S.coins}${S.keys ? S.keys > 1 ? `, ${S.keys} keys` : ', key' : ''}` : `Gems ${S.gems} of 3` + (S.keys ? ', key in hand' : '')) + (S.feather ? `, feather steps ${S.feather}` : '');
   $('tally').hidden = home || brief; $('tally').classList.toggle('open', far() >= S.goal); $('done').textContent = far(); $('goal').textContent = ' / ' + S.goal;
   $('brief').hidden = !brief; $('need').textContent = S.goal; $('needOf').textContent = 'Tiles to cross';
   $('briefText').textContent = lanes() ? LEVELS[lvl].tip + ' Swipe at a wall or gap to stop. Swipe up to start.' : "The path comes out of the dark as you run. Swipe at a wall to stop while spikes are up. Watch for dead ends: you can't turn back. Swipe up to start.";
   $('retry').hidden = $('home').hidden = home; document.body.classList.toggle('base', home);
 
-  $('wand').hidden = home || brief || over || !r; $('wand').disabled = !charge || over; $('wand').classList.toggle('aim', aim);
-  if (r) $('wandName').textContent = aim ? 'Cancel' : r.name; if (r) $('wandInfo').textContent = aim ? r.aim : charge ? r.info : 'Used on this run';
+  $('wand').hidden = home || brief || over || !r; $('wand').disabled = !armed() || over; $('wand').classList.toggle('aim', aim);
+  if (r) $('wandName').textContent = aim ? 'Cancel' : S.fire ? 'Attack wand' : r.name; if (r) $('wandInfo').textContent = aim ? r.aim : armed() ? r.info : 'Used on this run';
 }
 function useWand() {
-  if (menu || over || !charge || mode === 'enter' || lvl < 0) return;
-  if (CAST[save.wand]) { aim = !aim; want = null; return hud(); }
+  if (menu || over || !armed() || mode === 'enter' || lvl < 0) return;
+  if (CAST[held()]) { aim = !aim; want = null; return hud(); }
   if (save.wand === 2) {
     if (!hist.length) return say('Nothing to rewind yet');
-    run++; anims.length = 0; cv.style.opacity = 1; want = null; wake = null; const back = Math.min(3, hist.length); S = hist[hist.length - back]; hist.length -= back; charge = 0; SFX.rewind(); build(true); place(); mode = 'ready'; heading = null; burst(wiz.position.x, .5, wiz.position.z, M.key, 14); toxin(S.poison); say('Swipe to run on');
+    run++; anims.length = 0; cv.style.opacity = 1; want = null; wake = null; const back = Math.min(3, hist.length); S = hist[hist.length - back]; hist.length -= back; charge = 0; SFX.rewind(); build(true); place(); mode = 'ready'; heading = null; burst(wiz.position.x, .5, wiz.position.z, M.key, 14); toxin(S.poison); dress(); say('Swipe to run on');
   } else { charge = 0; S = WR.clone(S); S.feather = 3; SFX.conjure(); burst(wiz.position.x, .3, wiz.position.z, M.warp, 14); say('The next three tiles will hold'); }
   hud(); snap();
 }
@@ -1093,7 +1178,7 @@ function frame(now) {
   for (let i = bits.length; i--;) { const p = bits[i]; p.t += dt; const s = dt / 1000; p.v[1] -= 9 * s; p.b.position.x += p.v[0] * s; p.b.position.y += p.v[1] * s; p.b.position.z += p.v[2] * s; p.b.scale.setScalar(Math.max(.001, .09 * (1 - p.t / 700))); if (p.t > 700) { scene.remove(p.b); bits.splice(i, 1); } }
   const t = now / 1000;
   if (!still) {
-    const wob = o => { const u = o.userData; if (u.path) crawl(o, t || .01); if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.len) sway(o, t); if (u.belt) o.position.z = (t * 1.4 % .48) - .24; if (u.fire >= 0) { o.scale.y = 1 + Math.sin(t * 23 + u.fire * 2 + o.id) * .22; o.scale.x = 1 + Math.sin(t * 31 + u.fire) * .1; } if (u.gas) { o.position.y = Math.sin(t * 2.2 + u.gas * 1.7) * .07; o.rotation.y = Math.sin(t * .9 + u.gas) * .35; } if (u.bubble) o.scale.y = u.bubble * (.3 + .6 * Math.abs(Math.sin(t * 1.8 + o.id))); if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
+    const wob = o => { const u = o.userData; if (u.path) crawl(o, t || .01); if (u.limp) { o.rotation.z = Math.sin(t * 4.5 + u.limp) * .1; o.position.y = Math.abs(Math.sin(t * 4.5 + u.limp)) * .04; } if (u.spin) o.rotation.y += dt / 1000 * u.spin; if (u.len) sway(o, t); if (u.belt) o.position.z = (t * 1.4 % .48) - .24; if (u.fire >= 0) { o.scale.y = 1 + Math.sin(t * 23 + u.fire * 2 + o.id) * .22; o.scale.x = 1 + Math.sin(t * 31 + u.fire) * .1; } if (u.gas) { o.position.y = Math.sin(t * 2.2 + u.gas * 1.7) * .07; o.rotation.y = Math.sin(t * .9 + u.gas) * .35; } if (u.bubble) o.scale.y = u.bubble * (.3 + .6 * Math.abs(Math.sin(t * 1.8 + o.id))); if (u.flame) o.scale.y = .24 + Math.sin(t * 9 + o.id) * .05; };
     board.traverse(wob); orb.rotation.y = t * 1.5;
     if (mode === 'ready' || mode === 'blocked') body.scale.y = 1 + Math.sin(t * 3) * .015;
   }
@@ -1110,7 +1195,7 @@ function frame(now) {
 }
 // Keeps a run going when a new version of the page is published.
 function snap() { try { window.claude?.hot?.snapshot(() => ({ lvl, S })); } catch (e) {} }
-const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], snakes: [], poison: 0, beat: 0, heat: 0, ...d.S } : null); requestAnimationFrame(frame); };
+const start = d => { const ok = d && d.S && d.lvl >= 0 && LEVELS[d.lvl] && !d.S.won && d.S.goal && d.S.t.length === WR.parse(WR.layout(LEVELS[d.lvl]).map).t.length; load(ok ? d.lvl : -1, ok ? { coins: 0, mobs: [], spiders: [], graves: [], jets: [], arms: [], spikes: [], shrooms: [], snakes: [], zombies: [], knights: [], fire: 0, poison: 0, beat: 0, heat: 0, ...d.S } : null); requestAnimationFrame(frame); };
 photos(); hide();
 window.WizardRun = { caveLoop, get cave() { return caveGain && { on: ac.state, level: caveGain.gain.value }; }, load, VIEW, swipeDir, get chest() { return chest; }, steer, useWand, rend, scene, cam, get state() { return { lvl, S, mode, over, save }; } };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
